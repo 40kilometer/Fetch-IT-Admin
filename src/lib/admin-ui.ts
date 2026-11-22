@@ -13,16 +13,16 @@ export function accountWhere(role: "CUSTOMER" | "RIDER", q: string, status: stri
     ...(q ? { AND: [{ OR: ["name", "email", "phone"].map(key => ({ [key]: { contains: q.trim().slice(0, 100), mode: "insensitive" } })) }] } : {}) };
 }
 export function humanize(value: string) {
-  const labels: Record<string, string> = { AWAITING_ADMIN: "Awaiting approval", IN_REVIEW: "In review", IN_PROGRESS: "In progress", REJECTED: "Returned for review", ESCALATION: "Support escalation", FINANCE: "Finance", SAFETY: "Safety" };
+  const labels: Record<string, string> = { AWAITING_ADMIN: "Awaiting approval", IN_REVIEW: "In review", IN_PROGRESS: "In progress", REJECTED: "Returned for review", FINANCE: "Payment review", SAFETY: "Safety" };
   return labels[value] ?? value.toLowerCase().replaceAll("_", " ").replace(/^./, c => c.toUpperCase());
 }
 export function caseActions(record: { kind: string; status: string; assignedToId: string | null; createdById: string }, actor: { id: string; operations: boolean; managesSupport: boolean }) {
-  const manages = actor.operations || record.kind === "ESCALATION" && actor.managesSupport;
+  const manages = actor.operations;
   const editable = record.status !== "RESOLVED", owns = record.assignedToId === actor.id;
   return { manages, claim: editable && !record.assignedToId, assign: editable && manages, note: editable && (owns || manages),
     recommend: (owns || manages) && ["OPEN", "IN_REVIEW", "REJECTED"].includes(record.status),
     decide: actor.operations && record.status === "AWAITING_ADMIN" && record.createdById !== actor.id && !owns,
-    close: manages && ["APPROVED", "IN_REVIEW", "OPEN"].includes(record.status) && (record.kind === "ESCALATION" || record.status === "APPROVED") };
+    close: manages && record.status === "APPROVED" };
 }
 export function priorityWindows(groups: { priority: string; count: number }[], skip: number, take: number) {
   const rank = ["URGENT", "HIGH", "NORMAL", "LOW"];

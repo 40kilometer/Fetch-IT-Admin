@@ -24,7 +24,7 @@ test('staff permissions preserve owner-only capabilities and specialist boundari
   assert(!hasPermission('SUPPORT','operations'));
   assert(!hasPermission('SUPPORT_SUPERVISOR','finance'));
   assert(!hasPermission('SUPPORT_SUPERVISOR','safety'));
-  assert(hasPermission('SUPPORT_SUPERVISOR','support.manage'));
+  assert(!hasPermission('SUPPORT_SUPERVISOR','support.manage'));
   assert(!hasPermission('FINANCE','support'));
   assert(!hasPermission('SAFETY','finance'));
   assert(hasPermission('SUPERADMIN','operations'));
@@ -33,7 +33,7 @@ test('support and reviewer scopes do not expose another team or agent',()=>{
   assert.deepEqual(supportScope({id:'agent',role:'SUPPORT'}),{isEmergency:false,OR:[{assignedAdminId:'agent'},{assignedAdminId:null}]});
   assert(!hasPermission('FINANCE','finance'));
   assert.equal(caseScope({id:'reviewer',role:'SAFETY'}).kind,'SAFETY');
-  assert.deepEqual(caseScope({id:'supervisor',role:'SUPPORT_SUPERVISOR'}).OR,[{kind:'ESCALATION'},{createdById:'supervisor'}]);
+  assert.deepEqual(caseScope({id:'supervisor',role:'SUPPORT_SUPERVISOR'}),{id:{in:[]}});
 });
 test('invalid or incomplete financial/service settings cannot be saved',()=>{
   for(const change of [{commissionPercent:101},{offerSeconds:29},{offerSeconds:30.5},{vehicles:[]},{rideEnabled:'yes'},{maxSurge:Infinity},{extraCapability:true}])assert.throws(()=>validatePlatformSettings({...defaultPlatformSettings(),...change}));

@@ -54,7 +54,7 @@ function fixture(role = "ADMIN", options = {}) {
   return { staff, calls, load };
 }
 
-for (const [role, slug] of [["SUPPORT", "customer-support"], ["SUPPORT_SUPERVISOR", "customer-support"], ["SAFETY", "safety"]]) {
+for (const [role, slug] of [["SUPPORT", "customer-support"], ["SAFETY", "safety"]]) {
   test(`${role} sees only its team's tools and no Admin staff/audit links`, () => {
     const f = fixture(role, { pathname: `/dashboard/teams/${slug}` });
     const { staffNavigation } = f.load("src/lib/staff-teams.ts"), groups = staffNavigation(role);
@@ -80,9 +80,9 @@ test("Admin receives staff and audit pages inside every team section", () => {
   assert(groups.find(group => group.label === "Operations"));
 });
 
-test("supervisors retain support workload without gaining Admin management pages", () => {
+test("Only Admin sees the support workload", () => {
   const { staffNavigation } = fixture().load("src/lib/staff-teams.ts");
-  assert(staffNavigation("SUPPORT_SUPERVISOR")[0].links.some(link => link.href === "/dashboard/team"));
+  assert(staffNavigation("ADMIN").some(group => group.links.some(link => link.href === "/dashboard/team")));
   assert(!staffNavigation("SUPPORT")[0].links.some(link => link.href === "/dashboard/team"));
 });
 
@@ -95,7 +95,7 @@ test("current-page matching distinguishes team reviews and nested management pag
   }
 });
 
-for (const role of ["SUPPORT", "SUPPORT_SUPERVISOR", "SAFETY"]) {
+for (const role of ["SUPPORT", "SAFETY"]) {
   test(`${role} cannot open any staff roster or team audit page directly`, async () => {
     for (const team of ["customer-support", "safety"]) for (const route of ["staff", "audit"]) {
       const f = fixture(role), Page = f.load(`src/app/dashboard/teams/[team]/${route}/page.tsx`).default;
@@ -126,16 +126,16 @@ test("Admin team roster filters never widen to other staff roles", async () => {
   const f = fixture(), Page = f.load("src/app/dashboard/teams/[team]/staff/page.tsx").default;
   const html = renderToStaticMarkup(await Page({ params: Promise.resolve({ team: "customer-support" }), searchParams: Promise.resolve({ q: "Alex", status: "active", page: "999" }) }));
   const query = f.calls.find(call => call.table === "user" && call.method === "findMany").args;
-  assert.deepEqual(query.where.role.in, ["SUPPORT", "SUPPORT_SUPERVISOR"]);
+  assert.deepEqual(query.where.role.in, ["SUPPORT"]);
   assert.equal(query.where.isBanned, false); assert.equal(query.skip, 0);
   assert(html.includes("CS staff")); assert(html.replace(/<!--.*?-->/g, "").includes("No CS staff match"));
 });
 
 test("Admin's team review context fixes the case kind and preserves it in filters", async () => {
   const f = fixture(), Page = f.load("src/app/dashboard/cases/page.tsx").default;
-  const html = renderToStaticMarkup(await Page({ searchParams: Promise.resolve({ team: "customer-support", kind: "FINANCE", assigned: "support-person" }) }));
+  const html = renderToStaticMarkup(await Page({ searchParams: Promise.resolve({ team: "safety", kind: "FINANCE", assigned: "support-person" }) }));
   const query = f.calls.find(call => call.table === "workflowCase").args;
-  assert(query.where.AND.some(part => part.kind === "ESCALATION"));
+  assert(query.where.AND.some(part => part.kind === "SAFETY"));
   assert(query.where.AND.some(part => part.assignedToId === "support-person"));
   assert(!html.includes('name="team"')); assert(!html.includes('Queue default'));
 });
@@ -164,7 +164,7 @@ test("invalid teams and invalid audit dates do not query management records", as
 });
 
 test("publishing preserves team audit context and enforces the team's resource categories", async () => {
-  for (const [role, team, kind, expected] of [["ADMIN", "safety", "ANNOUNCEMENT", 201], ["ADMIN", "safety", "KNOWLEDGE", 403], ["SUPPORT_SUPERVISOR", "safety", "KNOWLEDGE", 403], ["SUPPORT_SUPERVISOR", "customer-support", "TEMPLATE", 201]]) {
+  for (const [role, team, kind, expected] of [["ADMIN", "safety", "ANNOUNCEMENT", 201], ["ADMIN", "safety", "KNOWLEDGE", 403], ["ADMIN", "customer-support", "TEMPLATE", 201], ["SUPPORT", "customer-support", "TEMPLATE", 403]]) {
     const f = fixture(role), post = f.load("src/app/api/resources/route.ts").POST;
     const response = await post(new NextRequest("https://fixture.invalid/api/resources", { method: "POST", headers: { origin: "https://fixture.invalid", "Content-Type": "application/json" }, body: JSON.stringify({ team, kind, title: "Fixture", body: "Fixture guidance" }) }));
     assert.equal(response.status, expected, role + " " + kind);

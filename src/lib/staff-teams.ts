@@ -7,13 +7,13 @@ export type StaffTeam = {
   description: string;
   permission: Permission;
   roles: readonly string[];
-  caseKind: string;
+  caseKind?: "SAFETY";
   resourceKinds: readonly string[];
   icon: string;
 };
 
 export const STAFF_TEAMS: readonly StaffTeam[] = [
-  { slug: "customer-support", label: "Customer Support", shortLabel: "CS", description: "Handle customer requests, follow up on bookings, and coordinate support escalations.", permission: "support", roles: ["SUPPORT", "SUPPORT_SUPERVISOR"], caseKind: "ESCALATION", resourceKinds: ["KNOWLEDGE", "TEMPLATE", "ANNOUNCEMENT"], icon: "support" },
+  { slug: "customer-support", label: "Customer Support", shortLabel: "CS", description: "Handle customer requests, follow up on bookings, and send safety handoffs.", permission: "support", roles: ["SUPPORT"], resourceKinds: ["KNOWLEDGE", "TEMPLATE", "ANNOUNCEMENT"], icon: "support" },
   { slug: "safety", label: "Safety Review", shortLabel: "Safety", description: "Review rider applications, investigate incidents, and preserve safety evidence.", permission: "safety", roles: ["SAFETY"], caseKind: "SAFETY", resourceKinds: ["SAFETY_GUIDE", "ANNOUNCEMENT"], icon: "cases" },
 ];
 
@@ -34,19 +34,19 @@ export function staffNavigation(role: string): StaffNavGroup[] {
     { href: "/dashboard/riders", label: "Riders", icon: "riders" },
     { href: "/dashboard/customers", label: "Customers", icon: "users" },
     { href: "/dashboard/workspace", label: "My workspace", icon: "workspace", hidden: true },
-    { href: "/dashboard/cases", label: "Reviews & escalations", icon: "cases", hidden: true },
+    { href: "/dashboard/cases", label: "Review cases", icon: "cases", hidden: true },
     { href: "/dashboard/finance", label: "Payment records", icon: "finance" },
   ] }] : [];
   for (const team of STAFF_TEAMS.filter(team => hasPermission(role, team.permission))) {
     const links: StaffNavLink[] = [{ href: teamHome(team), label: "Overview", icon: "overview", hidden: admin }];
     if (team.slug === "customer-support") {
       links.push({ href: "/dashboard/support", label: "Support inbox", icon: "support" }, { href: "/dashboard/lookup", label: "Booking lookup", icon: "lookup" });
+      if (role === "SUPPORT") links.push({ href: "/dashboard/cases?team=safety", label: "Safety handoffs", icon: "cases" });
       if (hasPermission(role, "support.manage")) links.push({ href: "/dashboard/team", label: "Support workload", icon: "team" });
     }
-    if (team.slug === "finance") links.push({ href: "/dashboard/finance", label: "Payment records", icon: "finance" });
     if (team.slug === "safety") links.push({ href: "/dashboard/applications", label: "Rider applications", icon: "riders" });
-    links.push({ href: teamReviews(team), label: team.slug === "customer-support" ? role === "SUPPORT" ? "My escalated requests" : "Escalation queue" : "Safety reviews", icon: "cases" },
-      { href: `/dashboard/resources?team=${team.slug}`, label: "Knowledge & updates", icon: "resources" });
+    if (team.caseKind) links.push({ href: teamReviews(team), label: "Safety reviews", icon: "cases" });
+    links.push({ href: `/dashboard/resources?team=${team.slug}`, label: "Knowledge & updates", icon: "resources" });
     if (admin) links.push({ href: `${teamHome(team)}/audit`, label: `${team.shortLabel} audit logs`, icon: "audit", management: true },
       { href: `${teamHome(team)}/staff`, label: `${team.shortLabel} staff`, icon: "team", management: true });
     groups.push({ label: team.label, team: team.slug, icon: team.icon, links });

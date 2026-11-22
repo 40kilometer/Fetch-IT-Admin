@@ -35,7 +35,7 @@ test('Admin decision queue retains permissions and exposes owner and next-action
 });
 
 test('task views retain staff scope and never widen an agent to other assigned conversations',async()=>{
- for(const role of ['ADMIN','SUPPORT','SUPPORT_SUPERVISOR'])for(const view of ['unassigned','mine','awaiting','escalated','resolved','all']){
+ for(const role of ['ADMIN','SUPPORT'])for(const view of ['unassigned','mine','awaiting','safety','resolved','all']){
   let where,caseWhere;const field={modelName:'SupportTicket',name:'lastAdminReplyAt'};
   const db={supportTicket:{fields:{lastAdminReplyAt:field},count:async args=>{where=args.where;return 21},findMany:async()=>[]},workflowCase:{findMany:async args=>{caseWhere=args.where;return [{ticketId:'linked-ticket'}]}}};
   const actor={id:'agent',role};const Page=load('src/components/review-pages.tsx',{'@/lib/db':{db},'@/lib/staff-access':{requireStaffPage:async()=>actor}}).SupportPage;
@@ -44,7 +44,7 @@ test('task views retain staff scope and never widen an agent to other assigned c
   if(view==='mine')assert.equal(where.AND[1].assignedAdminId,'agent');
   if(view==='unassigned')assert.equal(where.AND[1].assignedAdminId,null);
   if(view==='awaiting')assert.equal(where.AND[1].OR[1].lastCustomerMessageAt.gt,field);
-  if(view==='escalated'){assert.deepEqual(caseWhere.AND[0],load('src/lib/staff-policy.ts').caseScope(actor));assert.deepEqual(where.AND.at(-1).id.in,['linked-ticket']);}
+  if(view==='safety'){assert.deepEqual(caseWhere.AND[0],load('src/lib/staff-policy.ts').caseScope(actor));assert.deepEqual(where.AND.at(-1).id.in,['linked-ticket']);}
  }
 });
 test('case return links preserve team filters and reject external or unrelated destinations',()=>{

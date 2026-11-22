@@ -20,10 +20,10 @@ async function prepare(db) {
   const selected = Array.from({ length: 24 }, (_, index) => manifest.users[Math.floor(index * manifest.users.length / 24)]);
   const [customers, staff, config] = await Promise.all([
     db.user.findMany({ where: { id: { in: selected.map(user => user.id) } }, select: { id: true, name: true, email: true, role: true, isBanned: true, createdAt: true } }),
-    db.user.findMany({ where: { email: { in: ['fetchitadmin@gmail.com', 'cs@staff.fetchit.invalid', 'cs-supervisor@staff.fetchit.invalid', 'finance@staff.fetchit.invalid', 'safety@staff.fetchit.invalid'] } }, select: { id: true, name: true, email: true, role: true, isBanned: true, createdAt: true } }),
+    db.user.findMany({ where: { email: { in: ['fetchitadmin@gmail.com', 'cs@staff.fetchit.invalid', 'safety@staff.fetchit.invalid'] } }, select: { id: true, name: true, email: true, role: true, isBanned: true, createdAt: true } }),
     db.platformConfig.findUnique({ where: { id: 'platform' } }),
   ]);
-  assert.equal(customers.length, 24); assert.equal(staff.length, 5);
+  assert.equal(customers.length, 24); assert.equal(staff.length, 3);
   for (const customer of customers) { const expected = selected.find(record => record.id === customer.id); assert.equal(customer.name, expected.name); assert.equal(customer.email, expected.email); assert.equal(customer.role, 'CUSTOMER'); assert(!customer.isBanned); }
   const referenceFile = path.join(output, 'reference.json');
   const reference = fs.existsSync(referenceFile) ? JSON.parse(fs.readFileSync(referenceFile, 'utf8')) : { batch: BATCH, now: new Date().toISOString() };
@@ -34,7 +34,7 @@ async function prepare(db) {
   return buildPlan({ customers: selected.map(customer => byId.get(customer.id)), staff, now: new Date(reference.now), quoteFare, quoteRideFare, settings: config ? validatePlatformSettings(config.settings) : defaultPlatformSettings(), requiredDocuments });
 }
 function summary(plan) {
-  return { batch: BATCH, referenceTime: plan.referenceTime, customers: 24, staffRoles: 5, bookings: plan.bookings.length, delivered: plan.bookings.filter(booking => booking.status === 'DELIVERED').length, cancelled: plan.bookings.filter(booking => booking.status === 'CANCELLED').length, applications: plan.applications.length, stages: plan.applications.reduce((counts, app) => { counts[app.status] = (counts[app.status] ?? 0) + 1; return counts; }, {}), documents: plan.documents.length, tickets: plan.tickets.length, supportMessages: plan.messages.length, internalNotes: plan.internalNotes.length, teamReviews: plan.cases.length, resources: plan.resources.length, auditEvents: plan.audits.length, liveBookings: 0, serviceGrants: 0, outboundMessages: 0 };
+  return { batch: BATCH, referenceTime: plan.referenceTime, customers: 24, staffRoles: 3, bookings: plan.bookings.length, delivered: plan.bookings.filter(booking => booking.status === 'DELIVERED').length, cancelled: plan.bookings.filter(booking => booking.status === 'CANCELLED').length, applications: plan.applications.length, stages: plan.applications.reduce((counts, app) => { counts[app.status] = (counts[app.status] ?? 0) + 1; return counts; }, {}), documents: plan.documents.length, tickets: plan.tickets.length, supportMessages: plan.messages.length, internalNotes: plan.internalNotes.length, teamReviews: plan.cases.length, resources: plan.resources.length, auditEvents: plan.audits.length, liveBookings: 0, serviceGrants: 0, outboundMessages: 0 };
 }
 function validate(plan) {
   const customerIds = new Set(plan.bookings.map(booking => booking.customerId)), userIds = new Set(plan.users.map(user => user.id)), ticketById = new Map(plan.tickets.map(ticket => [ticket.id, ticket])), bookingById = new Map(plan.bookings.map(booking => [booking.id, booking]));

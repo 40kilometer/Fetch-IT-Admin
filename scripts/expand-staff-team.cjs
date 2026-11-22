@@ -7,11 +7,10 @@ const BATCH='team_operations_20261102_v1';
 const NEW_STAFF=[
   {name:'Mia Reyes',email:'mia.reyes@staff.fetchit.invalid',role:'SUPPORT'},
   {name:'Paolo Mendoza',email:'paolo.mendoza@staff.fetchit.invalid',role:'SUPPORT'},
-  {name:'Carla Navarro',email:'carla.navarro@staff.fetchit.invalid',role:'SUPPORT_SUPERVISOR'},
   {name:'Miguel Ramos',email:'miguel.ramos@staff.fetchit.invalid',role:'SAFETY'},
   {name:'Andrea Villanueva',email:'andrea.villanueva@staff.fetchit.invalid',role:'SAFETY'},
 ].map((person,index)=>({id:`${BATCH}_staff_${index+1}`,...person}));
-const EXISTING=['cs@staff.fetchit.invalid','cs-supervisor@staff.fetchit.invalid','safety@staff.fetchit.invalid'];
+const EXISTING=['cs@staff.fetchit.invalid','safety@staff.fetchit.invalid'];
 const TOPICS=[
   ['OTHER','Update contact instructions','Could you help me update my delivery contact instructions? Please use the side gate and call when you arrive.','I can guide you through updating your saved instructions. Please confirm the wording you want to use; no password or verification code is needed.'],
   ['OTHER','Receipt and expense guidance','Where can I find my receipt and fare breakdown for an office expense claim?','Open the completed booking and choose the receipt or fare details. If the reference is missing, send the booking reference here so we can check it.'],
@@ -24,8 +23,8 @@ const TOPICS=[
 ];
 function buildActivity({customers,staff,admin,now}) {
   const tickets=[],messages=[],notes=[],cases=[],workflowNotes=[],audits=[];
-  const support=staff.filter(s=>['SUPPORT','SUPPORT_SUPERVISOR'].includes(s.role)),supervisors=staff.filter(s=>s.role==='SUPPORT_SUPERVISOR'),safety=staff.filter(s=>s.role==='SAFETY');
-  assert.equal(customers.length,24);assert.equal(support.length,5);assert.equal(safety.length,3);
+  const support=staff.filter(s=>s.role==='SUPPORT'),safety=staff.filter(s=>s.role==='SAFETY');
+  assert.equal(customers.length,24);assert.equal(support.length,3);assert.equal(safety.length,3);
   const date=(actor,offset)=>new Date(Math.min(now.getTime(),Math.max(now.getTime()-offset*60000,new Date(actor.createdAt).getTime())));
   const audit=(actor,action,entityType,entityId,details,createdAt)=>audits.push({id:`${BATCH}_audit_${audits.length+1}`,actorId:actor.id,actorName:actor.name,action,entityType,entityId,details:{...details,synthetic:true,batch:BATCH,source:'User-requested fictional operating history'},createdAt});
   for(let index=0;index<24;index++) {
@@ -45,12 +44,12 @@ function buildActivity({customers,staff,admin,now}) {
   }
   const linked=tickets.filter(t=>t.assignedAdminId&&t.status!=='RESOLVED');
   for(let index=0;index<10;index++) {
-    const ticket=linked[index],kind=index<5?'ESCALATION':'SAFETY',reviewers=kind==='ESCALATION'?supervisors:safety,actor=reviewers[(index%5)%reviewers.length],creator=staff.find(s=>s.id===ticket.assignedAdminId);
-    const stages=kind==='SAFETY'?['IN_REVIEW','AWAITING_ADMIN','IN_REVIEW','OPEN','RESOLVED']:['IN_REVIEW','AWAITING_ADMIN','OPEN','IN_REVIEW','RESOLVED'];
+    const ticket=linked[index],kind='SAFETY',reviewers=safety,actor=reviewers[index%reviewers.length],creator=staff.find(s=>s.id===ticket.assignedAdminId);
+    const stages=['IN_REVIEW','AWAITING_ADMIN','IN_REVIEW','OPEN','RESOLVED'];
     const status=stages[index%5],assigned=status!=='OPEN';
     const id=`${BATCH}_case_${index+1}`,createdAt=date(creator,80+index*4),updatedAt=new Date(Math.max(createdAt.getTime(),date(actor,30+index*2).getTime()));
     const recommendation=status==='AWAITING_ADMIN'?'Review the recorded communication and authorize a coordinated customer follow-up. No payment or account restriction is requested.':null;
-    cases.push({id,kind,title:(kind==='ESCALATION'?'Customer follow-up: ':'Safety follow-up: ')+TOPICS[tickets.indexOf(ticket)%TOPICS.length][1],summary:`Customer context: ${ticket.message}\nSupport has provided initial guidance. Review the linked conversation and record the next follow-up. No operational change has been performed.`,priority:index%3===0?'HIGH':'NORMAL',status,bookingId:null,ticketId:ticket.id,subjectUserId:ticket.customerId,createdById:creator.id,createdByName:creator.name,assignedToId:assigned?actor.id:null,recommendation,version:status==='OPEN'?1:status==='RESOLVED'?4:status==='AWAITING_ADMIN'?3:2,createdAt,updatedAt});
+    cases.push({id,kind,title:'Safety follow-up: '+TOPICS[tickets.indexOf(ticket)%TOPICS.length][1],summary:`Customer context: ${ticket.message}\nSupport has provided initial guidance. Review the linked conversation and record the next follow-up. No operational change has been performed.`,priority:index%3===0?'HIGH':'NORMAL',status,bookingId:null,ticketId:ticket.id,subjectUserId:ticket.customerId,createdById:creator.id,createdByName:creator.name,assignedToId:assigned?actor.id:null,recommendation,version:status==='OPEN'?1:status==='RESOLVED'?4:status==='AWAITING_ADMIN'?3:2,createdAt,updatedAt});
     audit(creator,'CASE_CREATED','CASE',id,{kind,ticketId:ticket.id},createdAt);
     if(assigned) {
       workflowNotes.push({id:`${id}_note`,caseId:id,authorId:actor.id,authorName:actor.name,body:status==='RESOLVED'?'The communication review is complete. Guidance was recorded; no financial adjustment or account restriction was made.':'Reviewed the linked support conversation. Keep the customer informed through the request owner and record any evidence before deciding the next action.',createdAt:updatedAt});
@@ -82,7 +81,7 @@ async function main() {
     const manifest=JSON.parse(fs.readFileSync('C:/Users/Z/Downloads/fetch-customer/local-defense-users.json','utf8'));assert.equal(manifest.synthetic,true);
     const ids=Array.from({length:24},(_,index)=>manifest.users[Math.floor(index*manifest.users.length/24)].id);
     const customers=await db.user.findMany({where:{id:{in:ids},role:'CUSTOMER',isBanned:false},select:{id:true,name:true,createdAt:true}});assert.equal(customers.length,24);
-    const staff=await db.user.findMany({where:{email:{in:EXISTING}},select:{id:true,name:true,email:true,role:true,isBanned:true,createdAt:true}});assert.equal(staff.length,3);assert(staff.every(s=>!s.isBanned));
+    const staff=await db.user.findMany({where:{email:{in:EXISTING}},select:{id:true,name:true,email:true,role:true,isBanned:true,createdAt:true}});assert.equal(staff.length,2);assert(staff.every(s=>!s.isBanned));
     const admin=await db.user.findUnique({where:{email:'fetchitadmin@gmail.com'},select:{id:true,name:true,role:true,isBanned:true}});assert(admin?.role==='ADMIN'&&!admin.isBanned);
     const existing=await db.user.findMany({where:{OR:[{id:{in:NEW_STAFF.map(s=>s.id)}},{email:{in:NEW_STAFF.map(s=>s.email)}}]},select:{id:true,email:true,role:true,isBanned:true}});
     const applied=await db.adminAudit.findUnique({where:{id:`${BATCH}_applied`}});

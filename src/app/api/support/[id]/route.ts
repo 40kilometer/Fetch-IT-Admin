@@ -31,7 +31,7 @@ async function handlePATCH(request: NextRequest, { params }: { params: Promise<{
       let status=ticket.status,assignee=ticket.assignedAdminId;
       let reason:string|undefined;
       if(body.action==='reopen'){
-        if(!manages)throw new RequestError("Admin or a support supervisor must reopen a resolved request.",403);
+        if(!manages)throw new RequestError("Admin must reopen a resolved request.",403);
         if(ticket.status!=='RESOLVED')throw new RequestError("Only resolved requests can be reopened.",409);
         const reopeningReason:string=typeof body.reason==='string'?body.reason.trim():'';
         if(reopeningReason.length<5||reopeningReason.length>2000)throw new RequestError("Explain why this request needs reopening in 5–2,000 characters.");
@@ -43,10 +43,10 @@ async function handlePATCH(request: NextRequest, { params }: { params: Promise<{
           if(owned&&ticket.status==='IN_PROGRESS')throw new RequestError("You already own this request. Refresh to continue.",409);
           assignee=admin.id;status='IN_PROGRESS';
         }else if(body.action==='reassign'){
-          if(!manages)throw new RequestError("Only Admin or a support supervisor can reassign requests.",403);
+          if(!manages)throw new RequestError("Only Admin can reassign requests.",403);
           if(body.assignedAdminId!==null&&typeof body.assignedAdminId!=='string')throw new RequestError("Choose an active support team member.");
           assignee=body.assignedAdminId||null;
-          if(assignee){const assigned=await tx.user.findUnique({where:{id:assignee},select:{role:true,isBanned:true}});if(!assigned||!['ADMIN','SUPPORT','SUPPORT_SUPERVISOR'].includes(assigned.role)||assigned.isBanned)throw new RequestError("Choose an active support team member.");}
+          if(assignee){const assigned=await tx.user.findUnique({where:{id:assignee},select:{role:true,isBanned:true}});if(!assigned||!['ADMIN','SUPPORT'].includes(assigned.role)||assigned.isBanned)throw new RequestError("Choose an active support team member.");}
           if(assignee===ticket.assignedAdminId)throw new RequestError("Choose a different owner before reassigning.");
           status=assignee?'IN_PROGRESS':'OPEN';
         }else{

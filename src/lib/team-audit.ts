@@ -6,11 +6,11 @@ import { dateBounds, PAGE_SIZE, pageNumber } from "./operations";
 export function teamAuditScope(team: StaffTeam) {
   const domains = [
     Prisma.sql`EXISTS (SELECT 1 FROM "User" u WHERE u.id = a."actorId" AND u.role::text IN (${Prisma.join([...team.roles])}))`,
-    Prisma.sql`(a."entityType" = 'CASE' AND EXISTS (SELECT 1 FROM "WorkflowCase" c WHERE c.id = a."entityId" AND c.kind = ${team.caseKind}))`,
     Prisma.sql`(a."entityType" = 'RESOURCE' AND a.details->>'team' = ${team.slug})`,
   ];
   if (team.slug === "customer-support") domains.push(Prisma.sql`a."entityType" = 'SUPPORT'`, Prisma.sql`(a."entityType" = 'RESOURCE' AND a.details->>'kind' IN ('KNOWLEDGE','TEMPLATE'))`);
   if (team.slug === "finance") domains.push(Prisma.sql`a.action = 'PAYMENT_UPDATED'`);
+  if (team.caseKind) domains.push(Prisma.sql`(a."entityType" = 'CASE' AND EXISTS (SELECT 1 FROM "WorkflowCase" c WHERE c.id = a."entityId" AND c.kind = ${team.caseKind}))`);
   if (team.slug === "safety") domains.push(Prisma.sql`a."entityType" = 'RIDER_APPLICATION'`, Prisma.sql`(a."entityType" = 'RESOURCE' AND a.details->>'kind' = 'SAFETY_GUIDE')`);
   return Prisma.sql`(${Prisma.join(domains, " OR ")})`;
 }

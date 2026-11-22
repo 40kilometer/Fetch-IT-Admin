@@ -18,7 +18,7 @@ export async function CaseDetail({ params, searchParams }: { params: Promise<{ i
   const staff = await requireStaffPage(), { id } = await params, query = await searchParams;
   const record = await db.workflowCase.findFirst({ where: { id, ...caseScope(staff) } }); if (!record) notFound();
   const operations = hasPermission(staff.role, "operations"), reviewer = canReviewCase(staff.role, record.kind);
-  const manages = operations || record.kind === "ESCALATION" && hasPermission(staff.role, "support.manage");
+  const manages = operations;
   const owned = record.assignedToId === staff.id, editable = record.status !== "RESOLVED";
   const canCompleteAlert = canCompleteSafetyAlert(staff.role, record);
   const notesWhere = { caseId: id, ...(!reviewer ? { authorId: staff.id } : {}) };
@@ -42,10 +42,10 @@ export async function CaseDetail({ params, searchParams }: { params: Promise<{ i
   const canDecide = operations && !canCompleteAlert && canDecideCase(record, staff.id);
   const next = !editable ? "This request is resolved. Its history is available below." : canCompleteAlert ? "Contact participants and record follow-up before marking the alert as done." : !reviewer ? "Your handoff is with the receiving team. You can add supporting information below." : record.status === "AWAITING_ADMIN" ? canDecide ? "Your decision is needed. Review the recommendation below, then approve it or return it for more information." : "A different Admin must decide because the requester and assigned reviewer cannot approve their own recommendation." : record.status === "APPROVED" ? "Admin approved the recommendation. Perform the permitted action separately, then record the resolution." : record.status === "REJECTED" ? "Admin returned the recommendation. Review their feedback and submit revised findings." : !record.assignedToId ? "Claim this review to begin, or assign an eligible reviewer." : "Review the facts, add evidence, and record the next action.";
   const back = caseQueuePath(record.kind,query.back);
-  const team = record.kind === "SAFETY" ? "safety" : record.kind === "ESCALATION" ? "customer-support" : "";
+  const team = record.kind === "SAFETY" ? "safety" : "";
   const href = (messagePage: number, notesPage: number) => `/dashboard/cases/${id}?${new URLSearchParams({page:String(messagePage),notes:String(notesPage),...(team?{team}:{}),back})}`;
   const stamp = (date: Date) => date.toLocaleString("en-PH", { timeZone: "Asia/Manila" });
-  return <div className="case-workspace"><CaseNavigation kind={record.kind}/><Link className="back-link" href={back}>← {staff.role === "SUPPORT" ? "My escalated requests" : "Review queue"}</Link>
+  return <div className="case-workspace"><CaseNavigation kind={record.kind}/><Link className="back-link" href={back}>← {staff.role === "SUPPORT" ? "Safety handoffs" : "Review queue"}</Link>
     <div className="page-heading"><div><div className="eyebrow">{reviewLabel(record.kind)}</div><h1>{record.title}</h1>{record.emergencyAt&&<p className="case-acknowledgment" role="status">{record.status==="RESOLVED"?"Alert completed · Resolution recorded.":record.acknowledgedAt?"Alert acknowledged · Follow-up in progress.":"Awaiting acknowledgment · Claim this review or assign a reviewer."}</p>}<p>Requested by {record.createdByName} · Reviewer: {owner?.name ?? "Unassigned"}</p></div><div className="row-actions">{reviewer && <ReviewBadge value={record.priority} />}<ReviewBadge value={record.status} status detailed={operations} /></div></div>
     <p className="case-next-step"><strong>Next step</strong> {next}</p>
     <div className="case-layout"><div className="case-evidence">
@@ -64,7 +64,7 @@ export async function CaseDetail({ params, searchParams }: { params: Promise<{ i
     {editable && (owned || manages || record.createdById === staff.id) && <ActionForm url={url} method="PATCH" hidden={{ action: "note", version }} label={reviewer ? "Save internal note" : "Add supporting information"} collapsible fields={[{ name: "note", label: "Internal information (not sent to the customer)", type: "textarea", required: true }, ...intervention]} />}
     {!canCompleteAlert && reviewer && (owned || manages) && ["OPEN", "IN_REVIEW", "REJECTED"].includes(record.status) && <ActionForm url={url} method="PATCH" hidden={{ action: "recommend", version }} label="Request Admin decision" fields={[{ name: "recommendation", label: "Findings and recommended operational action", type: "textarea", required: true }, ...intervention]} />}
 
-    {!canCompleteAlert && (manages || record.kind === "SAFETY" && owned && reviewer) && ["APPROVED", "IN_REVIEW", "OPEN"].includes(record.status) && (record.kind === "ESCALATION" || record.status === "APPROVED") && <ActionForm url={url} method="PATCH" hidden={{ action: "close", version }} label="Record resolution" fields={[{ name: "reason", label: "Resolution and action/reference recorded", type: "textarea", required: true }]} />}
+    {!canCompleteAlert && (manages || record.kind === "SAFETY" && owned && reviewer) && record.status === "APPROVED" && <ActionForm url={url} method="PATCH" hidden={{ action: "close", version }} label="Record resolution" fields={[{ name: "reason", label: "Resolution and action/reference recorded", type: "textarea", required: true }]} />}
     {canCompleteAlert&&<section className="card conversation case-completion"><h2>Complete alert</h2><p>After contact and follow-up, save the resolution to close this alert.</p><SafetyAlertDone id={id} version={version}/></section>}
     </aside></div>
 

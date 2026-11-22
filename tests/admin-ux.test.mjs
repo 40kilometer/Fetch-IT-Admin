@@ -11,13 +11,13 @@ test("review actions enforce independent approval and valid state transitions", 
   assert.equal(caseActions({ ...record, assignedToId: "admin" }, actor).decide, false);
   assert.equal(caseActions(record, actor).recommend, false);
   assert.equal(caseActions(record, actor).close, false);
-  for (const kind of ["FINANCE", "SAFETY", "ESCALATION"]) {
+  for (const kind of ["FINANCE", "SAFETY"]) {
     const resolved = caseActions({ ...record, kind, status: "RESOLVED", assignedToId: null }, actor);
     for (const key of ["claim", "assign", "note", "recommend", "decide", "close"]) assert.equal(resolved[key], false, key);
   }
   assert.equal(caseActions({ ...record, status: "OPEN" }, actor).close, false);
   assert.equal(caseActions({ ...record, status: "APPROVED" }, actor).close, true);
-  assert.equal(caseActions({ ...record, kind: "ESCALATION", status: "IN_REVIEW" }, { ...actor, operations: false }).close, true);
+  assert.equal(caseActions({ ...record, kind: "SAFETY", status: "IN_REVIEW" }, { ...actor, operations: false }).close, false);
   assert.equal(caseActions({ ...record, status: "IN_REVIEW", assignedToId: "admin" }, { ...actor, operations: false, managesSupport: false }).recommend, true);
 });
 

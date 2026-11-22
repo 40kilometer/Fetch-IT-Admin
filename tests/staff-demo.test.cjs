@@ -99,7 +99,7 @@ test('password sign-in closes legacy switching authority and creates a normal ro
   assert.equal(await f.access.currentStaff('operations'),null);assert.equal((await f.session.getAdminSession()).demo,undefined);
 });
 test('ordinary sign-in sessions retain permission, restriction and revocation checks',async()=>{
-  for(const role of ['ADMIN','SUPPORT','SUPPORT_SUPERVISOR','SAFETY']) {
+  for(const role of ['ADMIN','SUPPORT','SAFETY']) {
     const f=fixture(),session=f.startAs(role);assert.equal((await f.access.currentStaff()).id,role);
     f.sessions.get(session.sid).revokedAt=new Date();assert.equal(await f.access.currentStaff(),null);
     f.sessions.get(session.sid).revokedAt=null;f.users.get(role).isBanned=true;assert.equal(await f.access.currentStaff(),null);

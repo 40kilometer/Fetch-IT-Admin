@@ -17,7 +17,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const staff = await requireStaffPage("support"), { id } = await params, query = await searchParams;
   const ticket = await db.supportTicket.findFirst({ where: { id, ...supportScope(staff) }, include: { customer: { select: { name: true, email: true } }, booking: { select: { id: true, refCode: true } }, assignedAdmin:{select:{name:true}} } }); if (!ticket) notFound();
   const [admins, messageTotal, noteTotal, history] = await Promise.all([
-    db.user.findMany({ where: { role: { in: ["ADMIN", "SUPPORT", "SUPPORT_SUPERVISOR"] }, isBanned: false, ...(!hasPermission(staff.role, "support.manage") ? { id: staff.id } : {}) }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    db.user.findMany({ where: { role: { in: ["ADMIN", "SUPPORT"] }, isBanned: false, ...(!hasPermission(staff.role, "support.manage") ? { id: staff.id } : {}) }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     db.supportMessage.count({ where: { ticketId: id } }), db.supportInternalNote.count({ where: { ticketId: id } }),
     db.supportTicket.findMany({ where: { AND: [supportScope(staff), { customerId: ticket.customerId }] }, orderBy: { createdAt: "desc" }, take: 15, select: { id: true, category: true, status: true } }),
   ]);
