@@ -34,18 +34,21 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
   const riderWhere: Prisma.UserWhereInput = { role: "RIDER", ...(q ? { name: { contains: q, mode: "insensitive" } } : {}) };
 
   return <div className="payment-workspace">
-    <PageHeader title="Rider payments"><Link className="btn" href={paymentRecordsPath}>Payment records</Link></PageHeader>
+    <PageHeader title="Rider payments"><Link className="btn" href={paymentRecordsPath}>View payment records</Link></PageHeader>
     <PaymentTabs label="Rider payment queues" items={riderPaymentViews.map(([value, label]) => ({
       label, href: href(value), current: view === value,
     }))} />
-    <p className="muted payment-context">{showFees
-      ? "Riders remit booking fees from cash jobs. Confirmed Xendit test payments update the test balance."
-      : "Fetch-It owes rider earnings on completed online bookings after the customer payment is recorded."}</p>
-    {!showFees && <p className="muted small payment-context">{xenditTestKey()
-      ? "Xendit Test Mode uses sample destinations for completed test bookings."
-      : "Xendit test payout sending is unavailable until a development key is configured."}</p>}
-    {!riderId && <PaymentSearch action={riderPaymentsPath} values={{ view }} query={q} label="Search riders"
-      placeholder="Rider name" clearHref={href(view, "")} />}
+    <div className="card payment-toolbar">
+      {!riderId && <PaymentSearch action={riderPaymentsPath} values={{ view }} query={q} label="Search riders"
+        placeholder="Rider name" clearHref={href(view, "")} />}
+      <div className="payment-guidance">
+        <p>{showFees ? "Riders remit booking fees from cash jobs."
+          : "Fetch-It pays rider earnings from completed, paid online bookings."}</p>
+        <p className="muted small">{showFees ? "Confirmed Xendit test payments update the test balance."
+          : xenditTestKey() ? "Xendit Test Mode uses sample destinations for completed test bookings."
+            : "Configure a Xendit development key to send test payouts."}</p>
+      </div>
+    </div>
     {showFees ? (
       riderId ? <RiderFeeActivity riderId={riderId} currentPage={currentPage} backHref={backHref} pageHref={detailPageHref} />
         : <RiderFeeQueue search={q} currentPage={currentPage} riderHref={riderHref} pageHref={queuePageHref} />

@@ -34,17 +34,19 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
   const amountLabel = channel === "cash" ? "Cash collected" : "Amount";
 
   return <div className="payment-workspace">
-    <PageHeader title="Payment records"><Link className="btn" href={riderPaymentsPath}>Rider payments</Link></PageHeader>
+    <PageHeader title="Payment records"><Link className="btn" href={riderPaymentsPath}>View rider payments</Link></PageHeader>
     <PaymentTabs label="Payment method" items={paymentChannels.map(([value, label]) => ({
       label, href: href(value, "all"), current: channel === value,
     }))} />
-    <PaymentSearch action={paymentRecordsPath} values={{ method: channel, status: filter }} query={q}
-      label="Search payments" placeholder="Booking reference, customer, or rider" clearHref={href(channel, filter, "")} />
-    <div className="payment-filter-row">
-      <PaymentTabs label="Payment status" items={paymentFilters[channel].map(([value, label]) => ({
-        label, href: href(channel, value), current: filter === value,
-      }))} />
-      <p className="muted small">{channel === "online" ? "Online payments use test checkout." : "Customers pay riders directly in cash."}</p>
+    <div className="card payment-toolbar">
+      <PaymentSearch action={paymentRecordsPath} values={{ method: channel, status: filter }} query={q}
+        label="Search payments" placeholder="Reference or name" clearHref={href(channel, filter, "")} />
+      <div className="payment-filter-row">
+        <PaymentTabs compact label="Payment status" items={paymentFilters[channel].map(([value, label]) => ({
+          label, href: href(channel, value), current: filter === value,
+        }))} />
+        <p className="muted small">{channel === "online" ? "Online payments use test checkout." : "Customers pay riders directly in cash."}</p>
+      </div>
     </div>
 
     {bookings.length ? <div className="card table-card"><table className="responsive-table payment-table">

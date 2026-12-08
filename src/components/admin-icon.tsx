@@ -14,6 +14,9 @@ const paths: Record<string, string> = {
   resources: "M3 4h7c1 0 2 1 2 2 0-1 1-2 2-2h7v16h-7c-1 0-2 1-2 2 0-1-1-2-2-2H3z M12 6v16",
   account: "M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21v-2a8 8 0 0 1 16 0v2",
   menu: "M4 6h16 M4 12h16 M4 18h16",
+  close: "M6 6l12 12 M18 6 6 18",
+  chevron: "m6 9 6 6 6-6",
+  download: "M12 3v12 M7 10l5 5 5-5 M4 16v5h16v-5",
   refresh: "M20 8a8 8 0 1 0 0 8 M20 3v6h-6",
 };
 export function AdminIcon({ name }: { name: string }) {

@@ -1,14 +1,18 @@
 .admin-main {
-  padding:24px 28px
+  max-width: var(--workspace-width);
+  padding: 30px var(--workspace-gutter) 40px;
 }
 .admin-main h1 {
-  font-size:28px;
-  line-height:1.2;
-  letter-spacing:-.5px
+  font-size: clamp(27px, 2.5vw, 36px);
+  font-weight: 720;
+  line-height: 1.16;
+  letter-spacing: -.035em;
 }
 .page-heading {
-  margin-bottom:20px
+  align-items: center;
+  margin-bottom: 24px;
 }
+.page-heading h1 { margin: 0; }
 .page-heading p {
   margin:6px 0 0;
   font-size:14px
@@ -120,18 +124,6 @@
 .admin-main .queue-filters:has(label:nth-of-type(2):last-of-type) {
   grid-template-columns:minmax(220px,2fr) minmax(160px,1fr) auto
 }
-.admin-main .payment-search {
-  display:flex;
-  align-items:end;
-  gap:12px
-}
-.payment-search>label {
-  flex:1;
-  max-width:440px
-}
-.payment-search .filter-actions {
-  margin:0
-}
 .payment-explanation {
   font-size:12px;
   margin-top:4px;
@@ -144,9 +136,6 @@
 .payment-explanation p {
   line-height:1.5;
   margin:4px 0
-}
-.payment-search+.data-note {
-  margin:8px 0 14px
 }
 .booking-desktop-table td,.responsive-table td {
   padding:12px 14px
@@ -365,12 +354,6 @@
   }
 }
  @media(max-width:760px) {
-  .admin-main {
-    padding:20px 16px
-  }
-  .admin-main h1 {
-    font-size:25px
-  }
   .notification-emergency {
     margin:8px 16px 0;
     gap:8px
@@ -431,16 +414,6 @@
   }
   .ticket-row .ticket-meta span:last-child {
     flex-basis:100%
-  }
-  .admin-main .payment-search {
-    display:grid;
-    grid-template-columns:1fr
-  }
-  .payment-search>label {
-    max-width:none
-  }
-  .payment-search .filter-actions {
-    grid-column:1/-1
   }
   .admin-main .money {
     text-align:left
@@ -553,12 +526,6 @@
   .mobile-menu {
     display:inline-flex
   }
-  .admin-header {
-    padding:12px 24px
-  }
-  .admin-main {
-    padding:24px
-  }
   .admin-sidebar .sidebar-brand-row {
     display:flex;
     align-items:center;
@@ -580,20 +547,81 @@
 }
 
 
-.payment-workspace .payment-search {
-  margin-bottom: 12px;
+.payment-toolbar {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
 }
+.payment-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+.payment-search > label {
+  flex: 1 1 220px;
+  max-width: 420px;
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.payment-search-field { position: relative; }
+.payment-search-field svg {
+  position: absolute;
+  inset: 50% auto auto 11px;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 16px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.payment-search-field .input { padding-inline-start: 34px; font-weight: 400; }
 .payment-filter-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 16px;
-  margin-bottom: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
 }
 .payment-workspace .payment-filter-row .queue-tabs,
 .payment-filter-row p {
   margin: 0;
+}
+.payment-guidance p { margin: 0; font-size: 14px; }
+.payment-guidance p.small { margin-top: 2px; font-size: 13px; }
+.payment-workspace .payment-view-tabs {
+  width: 100%;
+  gap: 20px;
+  padding: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+}
+.payment-workspace .payment-view-tabs .btn {
+  padding: 8px 1px 10px;
+  margin-bottom: -1px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: none;
+}
+.payment-workspace .payment-view-tabs .btn[aria-current="page"] {
+  border-bottom-color: var(--orange);
+  background: transparent;
+  color: var(--orange-dark);
+}
+.payment-workspace .payment-status-tabs { padding: 0; background: transparent; }
+.payment-workspace .payment-status-tabs .btn-primary {
+  background: #e9f0ec;
+  border-color: #cddbd3;
+  color: var(--text);
+  box-shadow: none;
 }
 .payment-table th,
 .payment-table td {
@@ -607,22 +635,20 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.payment-context {
-  margin: 0 0 10px;
-}
 .payment-summary {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
-  gap: 12px;
+  gap: 0;
   margin: 0 0 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
 }
 .payment-summary > div {
   min-width: 0;
-  padding: 12px 16px;
-  background: white;
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  padding: 14px 16px;
 }
+.payment-summary > div + div { border-inline-start: 1px solid var(--border); }
 .payment-summary dt {
   font-size: 13px;
   color: var(--text-muted);
@@ -642,6 +668,13 @@
     align-items: flex-start;
     flex-direction: column;
   }
+  .payment-workspace .payment-view-tabs,
+  .payment-workspace .payment-status-tabs { flex-wrap: wrap; overflow: visible; }
+  .payment-workspace .payment-view-tabs { gap: 8px 16px; }
+  .payment-summary { grid-template-columns: minmax(0, 1fr); }
+  .payment-summary > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .payment-summary > div + div { border-inline-start: 0; border-top: 1px solid var(--border); }
+  .payment-summary dd { margin: 0; font-size: 19px; text-align: end; }
 }
 
 .rider-payout-bookings {
@@ -669,3 +702,206 @@
 .rider-payout-reference { overflow-wrap: anywhere; }
 .rider-payout-activity { margin-top: 28px; }
 .rider-payout-activity > h2 { margin: 0 0 12px; font-size: 1.125rem; }
+
+/* Shared staff workspace */
+.admin-shell {
+  --workspace-width: 1440px;
+  --workspace-gutter: clamp(24px, 3vw, 44px);
+  --workspace-edge: max(var(--workspace-gutter), calc((100% - var(--workspace-width)) / 2 + var(--workspace-gutter)));
+  --bg: #f3f5f2;
+  --surface: #fff;
+  --border: #dce4dd;
+  --text: #172d26;
+  --text-muted: #52655b;
+  background: var(--bg);
+  color: var(--text);
+}
+.admin-shell .admin-sidebar {
+  --sidebar-text: #f4f8f5;
+  --sidebar-muted: #b5c9bd;
+  --sidebar-line: #38574a;
+  width: 244px;
+  gap: 22px;
+  padding: 22px 14px 16px;
+  background: #142f26;
+  color: var(--sidebar-text);
+  border-right-color: #142f26;
+  scrollbar-color: #5a7769 transparent;
+}
+.admin-sidebar .admin-brand { gap: 10px; padding: 2px 8px; font-size: 22px; line-height: 1.1; }
+.admin-sidebar .admin-brand small {
+  margin-top: 5px;
+  color: var(--sidebar-muted);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .02em;
+}
+.admin-sidebar nav { gap: 5px; }
+.admin-sidebar .nav-team-heading { min-height: 42px; padding: 9px 10px; color: var(--sidebar-muted); }
+.admin-sidebar .nav-team-heading:hover,
+.admin-sidebar .nav-team-heading.is-active { color: var(--sidebar-text); background: #234437; }
+.admin-sidebar .nav-team-heading > svg,
+.admin-sidebar .sidebar-link > svg { width: 17px; height: 17px; flex: 0 0 17px; }
+.admin-sidebar .nav-chevron { display: grid; place-items: center; }
+.admin-sidebar .nav-chevron svg { width: 15px; height: 15px; }
+.admin-sidebar .nav-team-links { border-color: var(--sidebar-line); margin: 4px 0 2px 18px; }
+.admin-sidebar .sidebar-link { color: var(--sidebar-muted); min-height: 39px; padding: 8px 10px; }
+.admin-sidebar .sidebar-link:hover { color: var(--sidebar-text); background: #234437; }
+.admin-sidebar .sidebar-link[aria-current="page"] {
+  color: #ffddca;
+  background: #294c3e;
+  box-shadow: inset 3px 0 #fb9967;
+  font-weight: 650;
+}
+.admin-sidebar .nav-management-start { border-color: var(--sidebar-line); }
+.admin-sidebar :is(a, button, summary):focus-visible { outline-color: #ffc39e; }
+.admin-sidebar .sidebar-account { border-color: var(--sidebar-line); padding: 14px 0 0; }
+.sidebar-account > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.sidebar-account > summary::after { content: none; }
+.sidebar-account > summary:hover { background: #234437; }
+.sidebar-account[open] > summary .nav-chevron { transform: rotate(180deg); }
+.sidebar-profile-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: var(--sidebar-text);
+  background: #335848;
+  font-weight: 650;
+}
+.sidebar-profile-name { display: grid; min-width: 0; line-height: 1.25; }
+.sidebar-profile-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-profile-name small { margin-top: 3px; color: var(--sidebar-muted); font-size: 11px; }
+.sidebar-account-tools { padding: 4px 8px 0; }
+.sidebar-account-tools p { margin: 4px 0 6px; color: var(--sidebar-muted); }
+.sidebar-account-tools .error-message { color: #991b1b; }
+.sidebar-account-tools .sidebar-link { margin-bottom: 5px; }
+.admin-sidebar .btn { color: var(--sidebar-text); background: #234437; border-color: #5a7769; }
+.admin-sidebar .btn:hover { background: #335848; }
+.admin-shell .admin-header {
+  min-height: 62px;
+  padding: 9px var(--workspace-edge);
+  background: var(--surface);
+  backdrop-filter: none;
+}
+.header-location { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.header-group { display: inline-flex; align-items: center; gap: 10px; color: var(--text-muted); font-size: 13px; white-space: nowrap; }
+.header-group::after { content: ""; width: 5px; height: 5px; border: solid #71857a; border-width: 1px 1px 0 0; transform: rotate(45deg); }
+.header-section { font-size: 13px; }
+.admin-shell .header-actions { gap: 8px; }
+.admin-header .btn:not(.btn-primary) { border-color: transparent; background: transparent; }
+.admin-header .btn:not(.btn-primary):hover { background: #edf2ee; border-color: var(--border); }
+.admin-header .btn svg { width: 17px; height: 17px; }
+.admin-shell .notification-emergency {
+  margin: 10px var(--workspace-edge) 0;
+  border-color: #edc6bd;
+  border-inline-start: 3px solid #b42318;
+  background: #fff4f1;
+}
+.admin-main .table-card thead { background: #edf2ef; }
+.admin-main .table-card th {
+  padding-block: 11px;
+  color: #385146;
+  font-size: 13px;
+  font-weight: 650;
+}
+.admin-main .table-card td { font-size: 14px; }
+.admin-main .booking-desktop-table th.money { text-align: right; }
+.admin-main .booking-desktop-table .money > .muted {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+.admin-main .booking-desktop-table .money .badge { margin-top: 0; }
+.admin-main .table-card tr:hover td,
+.admin-main .ticket-list .ticket-row:hover { background: #f4f8f5; }
+.admin-main .table-card tr:focus-within td { background: #f4f8f5; }
+.admin-main .filters :is(input, select),
+.admin-main .payment-search .input { border-color: #a8b9af; }
+.admin-main .filters label { font-size: 13px; font-weight: 600; }
+.admin-main .badge { font-weight: 600; }
+.admin-main .queue-tabs .btn:not(.btn-primary):hover { color: var(--text); background: #f4f8f5; border-color: var(--border); }
+.admin-main .payment-view-tabs .btn:not(.btn-primary):hover { border-color: transparent transparent #9bb3a6; }
+.admin-main .pagination { margin-top: 16px; }
+.admin-main .ticket-meta { gap: 6px 8px; }
+.admin-main .ticket-list .ticket-row:focus-visible { outline-offset: -3px; }
+.admin-main .payment-table .payment-amount { letter-spacing: -.01em; }
+.admin-main .application-queue { max-width: none; }
+.admin-main .application-queue .page-heading h1 { margin: 0; }
+.admin-main .application-filters { grid-template-columns: minmax(200px, 2fr) minmax(180px, 1fr); }
+.admin-main .application-filters label { margin: 0; }
+.admin-main .application-filters :is(input, select) { margin: 0; }
+
+@media (max-width: 1024px) {
+  .admin-shell { --workspace-gutter: 24px; }
+  .admin-shell .admin-sidebar { width: min(304px, 88vw); }
+  .admin-sidebar .sidebar-link, .admin-sidebar .nav-team-heading { min-height: 44px; }
+}
+@media (max-width: 760px) {
+  .admin-shell { --workspace-gutter: 16px; }
+  .admin-main { padding-top: 22px; }
+  .admin-main .page-heading { gap: 8px 12px; margin-bottom: 18px; }
+  .header-location { display: grid; gap: 0; }
+  .header-group { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
+  .header-group::after { content: none; }
+  .admin-shell .header-start { gap: 6px; }
+  .admin-shell .header-actions { gap: 2px; }
+  .admin-header .btn { min-width: 42px; }
+  .admin-main .table-card tr:hover td { background: transparent; }
+  .admin-main .responsive-table td { grid-template-columns: minmax(88px, 34%) minmax(0, 1fr); }
+  .admin-main .ticket-meta > span:last-child { text-align: start; }
+  .admin-main .queue-tabs { flex-wrap: wrap; overflow: visible; }
+  .admin-main .application-filters { grid-template-columns: minmax(0, 1fr); }
+  .admin-main .filters .input, .admin-main .payment-search .input { font-size: 16px; }
+  .admin-main .filters.booking-filters { grid-template-columns: minmax(0, 1fr) auto; }
+  .admin-main .booking-filters > label { grid-column: 1 / -1; }
+  .admin-main .booking-filters > .filter-actions { align-self: start; }
+}
+@media (max-width: 380px) {
+  .admin-shell { --workspace-gutter: 12px; }
+  .admin-main .page-heading:has(a[href^="/api/bookings/export"]) { flex-wrap: wrap; }
+  .admin-main .filters.queue-filters { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-shell .admin-sidebar,
+  .admin-sidebar .nav-chevron { transition: none; }
+}
+
+.staff-login {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: #142f26;
+}
+.staff-login-card {
+  width: min(100%, 420px);
+  padding: clamp(22px, 6vw, 36px);
+  border-radius: 16px;
+}
+.staff-login-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 26px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.staff-login-brand img { object-fit: contain; }
+.staff-login-card h1 { margin-bottom: 18px; font-size: 30px; font-weight: 720; letter-spacing: -.035em; }
+.staff-login-card label { display: block; font-size: 14px; font-weight: 600; }
+.staff-login-card .input { margin-top: 5px; border-color: #a8b9af; font-size: 16px; }
+.staff-login-card .input + .btn { align-self: end; height: 42px; }
+.staff-login-submit { width: 100%; min-height: 44px; }
+.staff-login-links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0 -8px; }
+.staff-login-links button { min-height: 44px; padding: 0; border: 0; background: transparent; font-size: 14px; }
