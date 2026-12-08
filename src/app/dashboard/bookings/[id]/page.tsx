@@ -1,6 +1,6 @@
 import { dispatchSelect, freshPresenceWhere } from '@/lib/matching-policy';
 import { requireAdminPage } from "@/lib/admin-access";
-import { humanize } from "@/lib/admin-ui";
+import { humanize, type SearchParams } from "@/lib/admin-ui";
 import { BookingControls } from "./booking-controls";
 import { PAYMENT_STATUS_LABEL, PAYMENT_METHOD_LABEL, isDemoPayment } from "@/lib/payment-policy";
 import { getBookingRewardDiscount } from "@/lib/payment-records";
@@ -26,8 +26,9 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
-export default async function BookingDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function BookingDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<SearchParams> }) {
   await requireAdminPage();
+  const openPayout = (await searchParams)?.tab === "payout";
   await expireRiderOffers(db);
   const { id } = await params;
   const [booking, rewardDiscount] = await Promise.all([
@@ -143,7 +144,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
       </div>
 
       {booking.assignmentExpiresAt && <p className="muted small">Rider offer expires: {booking.assignmentExpiresAt.toLocaleString("en-PH", { timeZone: "Asia/Manila" })}</p>}
-      <BookingControls key={booking.updatedAt.toISOString()} id={booking.id} status={booking.status} paymentStatus={booking.paymentStatus} reference={booking.paymentReference} canAssign={canAssign} riders={riders} demo={demo} canPayout={demo && booking.status === "DELIVERED" && booking.paymentStatus === "PAID" && booking.demoRiderEarnings !== null && !booking.demoPayoutAt} payoutRecorded={!!booking.demoPayoutAt} />
+      <BookingControls key={booking.updatedAt.toISOString()} id={booking.id} status={booking.status} paymentStatus={booking.paymentStatus} reference={booking.paymentReference} canAssign={canAssign} riders={riders} demo={demo} openPayout={openPayout} canPayout={demo && booking.status === "DELIVERED" && booking.paymentStatus === "PAID" && booking.demoRiderEarnings !== null && !booking.demoPayoutAt && !booking.demoPayoutReference} payoutRecorded={!!booking.demoPayoutAt} />
       <section className="card" style={{ padding: 20, marginTop: 20 }}><h2>Payment history</h2>{booking.paymentEvents.map(event => <div className="detail-row" key={event.id}><span>{event.createdAt.toLocaleString("en-PH", { timeZone: "Asia/Manila" })}</span><span>{event.actorName} · {humanize(event.action)} · {PAYMENT_STATUS_LABEL[event.toStatus]}{event.amount ? ` · ₱${event.amount.toFixed(2)}` : ""}{event.reason ? ` · ${event.reason}` : ""}{event.reference ? ` · ${event.reference}` : ""}</span></div>)}{!booking.paymentEvents.length && <p className="muted small">No payment confirmations yet.</p>}</section>
       <div style={{ marginTop: 20 }}>
         <CancelButton bookingId={booking.id} reference={booking.refCode} disabled={isFinal} />

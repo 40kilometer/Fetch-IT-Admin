@@ -35,8 +35,11 @@ export function staffNavigation(role: string): StaffNavGroup[] {
     { href: "/dashboard/customers", label: "Customers", icon: "users" },
     { href: "/dashboard/workspace", label: "My workspace", icon: "workspace", hidden: true },
     { href: "/dashboard/cases", label: "Review cases", icon: "cases", hidden: true },
-    { href: "/dashboard/finance", label: "Payment records", icon: "finance" },
   ] }] : [];
+  if (admin) groups.push({ label: "Payments", icon: "finance", links: [
+    { href: "/dashboard/finance", label: "Payment records", icon: "finance" },
+    { href: "/dashboard/rider-payments", label: "Rider payments", icon: "riders" },
+  ] });
   for (const team of STAFF_TEAMS.filter(team => hasPermission(role, team.permission))) {
     const links: StaffNavLink[] = [{ href: teamHome(team), label: "Overview", icon: "overview", hidden: admin }];
     if (team.slug === "customer-support") {

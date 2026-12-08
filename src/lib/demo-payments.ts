@@ -84,8 +84,30 @@ export async function cancelDemoPayment(tx: Prisma.TransactionClient, booking: B
   if (status !== booking.paymentStatus) await tx.paymentEvent.create({ data: { bookingId: booking.id, actorId: actor.uid, actorName: actor.name, actorRole: actor.role, action: status === "REFUNDED" ? "DEMO_REFUND_RECORDED" : "DEMO_CHECKOUT_CANCELLED", amount: status === "REFUNDED" ? booking.totalFare : null, fromStatus: booking.paymentStatus, toStatus: status, reason: "Booking cancelled; simulated funds only." } });
 }
 
+export type StaffPayoutActor = Actor & { role: "ADMIN" | "SUPERADMIN" };
+
+export function demoPayoutEntries(
+  booking: { id: string; riderId: string; earnings: NonNullable<Booking["demoRiderEarnings"]> },
+  actor: StaffPayoutActor,
+  reference: string,
+  reason: string,
+) {
+  const action = "DEMO_PAYOUT_RECORDED";
+  return {
+    payment: {
+      bookingId: booking.id, actorId: actor.uid, actorName: actor.name, actorRole: actor.role,
+      action, amount: booking.earnings, fromStatus: "PAID" as const, toStatus: "PAID" as const, reason, reference,
+    },
+    audit: {
+      actorId: actor.uid, actorName: actor.name, action, entityType: "BOOKING", entityId: booking.id,
+      details: { riderId: booking.riderId, amount: booking.earnings.toString(), reference, reason, simulated: true },
+    },
+  };
+}
+
 export async function recordDemoPayout(db: PrismaClient, id: string, actor: Actor, body: { reference?: unknown; reason?: unknown }) {
-  if (actor.role !== "ADMIN" && actor.role !== "SUPERADMIN") throw new PaymentError("Admin account required.", 403);
+  const role = actor.role;
+  if (role !== "ADMIN" && role !== "SUPERADMIN") throw new PaymentError("Admin account required.", 403);
   if (typeof body.reference !== "string" || !body.reference.trim() || body.reference.length > 100 || typeof body.reason !== "string" || !body.reason.trim() || body.reason.length > 500) throw new PaymentError("Add a payout reference and a reason.");
   const reference = `DEMO-${body.reference.trim()}`;
   const reason = body.reason.trim();
@@ -98,9 +120,11 @@ export async function recordDemoPayout(db: PrismaClient, id: string, actor: Acto
       if (booking.demoPayoutReference === reference) return booking;
       throw new PaymentError("A payout is already recorded.", 409);
     }
+    if (booking.demoPayoutReference) throw new PaymentError("A payout is in progress for this booking.", 409);
     const updated = await tx.booking.update({ where: { id }, data: { demoPayoutAt: new Date(), demoPayoutReference: reference } });
-    await tx.paymentEvent.create({ data: { bookingId: id, actorId: actor.uid, actorName: actor.name, actorRole: actor.role, action: "DEMO_PAYOUT_RECORDED", amount: booking.demoRiderEarnings, fromStatus: "PAID", toStatus: "PAID", reason, reference } });
-    await tx.adminAudit.create({ data: { actorId: actor.uid, actorName: actor.name, action: "DEMO_PAYOUT_RECORDED", entityType: "BOOKING", entityId: id, details: { riderId: booking.riderId, amount: booking.demoRiderEarnings.toString(), reference, reason, simulated: true } } });
+    const entries = demoPayoutEntries({ id, riderId: booking.riderId, earnings: booking.demoRiderEarnings }, { ...actor, role }, reference, reason);
+    await tx.paymentEvent.create({ data: entries.payment });
+    await tx.adminAudit.create({ data: entries.audit });
     return updated;
   }, { maxWait: 10000, timeout: 20000 });
 }

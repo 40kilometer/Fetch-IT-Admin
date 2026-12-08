@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { WorkspaceTabs } from "@/components/workspace-tabs";
 import { useRouter } from "next/navigation";
 import { PAYMENT_STATUS_LABEL, type PaymentStatus } from "@/lib/payment-policy";
-export function BookingControls({ id, status, paymentStatus, reference, canAssign, riders, demo = false, canPayout = false, payoutRecorded = false }: { id: string; status: string; paymentStatus: PaymentStatus; reference: string | null; canAssign: boolean; riders: { id: string; name: string }[]; demo?: boolean; canPayout?: boolean; payoutRecorded?: boolean }) {
+export function BookingControls({ id, status, paymentStatus, reference, canAssign, riders, demo = false, canPayout = false, payoutRecorded = false, openPayout = false }: { id: string; status: string; paymentStatus: PaymentStatus; reference: string | null; canAssign: boolean; riders: { id: string; name: string }[]; demo?: boolean; canPayout?: boolean; payoutRecorded?: boolean; openPayout?: boolean }) {
   const router = useRouter();
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -21,7 +21,7 @@ export function BookingControls({ id, status, paymentStatus, reference, canAssig
     } catch (error) { setError(error instanceof Error ? error.message : "Service unavailable."); }
     finally { pending.current = false; setBusy(false); }
   }
-  return <><WorkspaceTabs label="Booking actions" defaultValue={canAssign ? "assignment" : "payment"} items={[{ id: "payment", label: "Payment review", content: <>
+  return <><WorkspaceTabs label="Booking actions" defaultValue={demo && openPayout ? "payout" : canAssign ? "assignment" : "payment"} items={[{ id: "payment", label: "Payment review", content: <>
     <section className="card" style={{ padding: 20 }}><h2>Payment review</h2><p className="muted small">{demo ? "Updates the payment record without transferring funds. Cancelling an active online booking records a refund." : "Update the record after checking the payment. Record a refund only after returning the money."}</p>
       {(!demo || (status === "DELIVERED" && paymentStatus === "PAID" && !payoutRecorded)) && <form onSubmit={event => send(event, "payment")}>
         <label>Payment status<select className="input" name="status" defaultValue={demo ? "REFUNDED" : paymentStatus} disabled={busy || paymentStatus === "REFUNDED"}>{Object.entries(PAYMENT_STATUS_LABEL).filter(([value]) => !demo || value === "REFUNDED").map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>

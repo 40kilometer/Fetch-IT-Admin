@@ -8,7 +8,7 @@ import { getPaymentRecords } from "@/lib/payment-records";
 import { PAYMENT_METHOD_LABEL } from "@/lib/payment-policy";
 import {
   paymentAmount, paymentChannels, paymentDate, paymentFilters, paymentRecordsPath,
-  type PaymentChannel, type PaymentFilter,
+  riderPaymentsPath, type PaymentChannel, type PaymentFilter,
 } from "@/lib/payment-workspace";
 import { requireStaffPage } from "@/lib/staff-access";
 import { hasPermission } from "@/lib/staff-policy";
@@ -34,7 +34,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
   const amountLabel = channel === "cash" ? "Cash collected" : "Amount";
 
   return <div className="payment-workspace">
-    <PageHeader title="Payment records" />
+    <PageHeader title="Payment records"><Link className="btn" href={riderPaymentsPath}>Rider payments</Link></PageHeader>
     <PaymentTabs label="Payment method" items={paymentChannels.map(([value, label]) => ({
       label, href: href(value, "all"), current: channel === value,
     }))} />
