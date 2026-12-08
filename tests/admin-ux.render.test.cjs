@@ -61,15 +61,21 @@ test("directory page beyond the end is clamped and search filters remain in link
   assert(html.includes("Alex &amp; Jo")); assert(html.includes("q=Alex+%26+Jo")); assert(html.includes("status=restricted"));
 });
 
-test("completed cash without confirmation is distinguished from Paid without changing saved payment state",async()=>{
-  const base={id:'booking',refCode:'FIT-TEST',status:'DELIVERED',totalFare:294,paymentMethod:'CASH',paymentStatus:'UNPAID',customerPaidAmount:null,riderReceivedAmount:null,demoCommission:null,demoRiderEarnings:null,demoPayoutAt:null};
-  const rows=[base,{...base,id:'paid',refCode:'FIT-PAID',paymentStatus:'PAID',customerPaidAmount:294,riderReceivedAmount:294},{...base,id:'cancelled',refCode:'FIT-CANCELLED',status:'CANCELLED'}];
-  const load=loader({booking:{count:async()=>rows.length,findMany:async()=>rows}});
+test("cash payment records show confirmed cash and fully covered rewards",async()=>{
+  const base={id:'booking',refCode:'FIT-PAID',createdAt:new Date('2026-11-02T05:00:00Z'),paidAt:null,customerPaidAt:null,customerName:'Sample customer',riderName:'Sample rider',totalFare:294,paymentMethod:'CASH',paymentStatus:'PAID',customerPaidAmount:279,rewardCovered:false};
+  const rows=[base,{...base,id:'covered',refCode:'FIT-COVERED',customerPaidAmount:null,rewardCovered:true}];
+  const load=loader({$transaction:async run=>run({$queryRaw:async query=>query[0].startsWith('SELECT count')?[{total:2n}]:rows})});
   const Page=load('src/app/dashboard/finance/page.tsx').default;
-  const html=renderToStaticMarkup(await Page({searchParams:Promise.resolve({})}));
-  assert.match(html,/>Cash not confirmed</);assert.match(html,/Service completed\. Cash collection has not been confirmed/);
-  assert.match(html,/>Paid</);assert.match(html,/>No payment recorded</);assert.match(html,/Customer confirmed: Not recorded/);assert.match(html,/Rider confirmed: Not recorded/);
-  assert.doesNotMatch(html,/>Unpaid</);assert.equal(base.paymentStatus,'UNPAID');assert.equal(base.customerPaidAmount,null);
+  const html=renderToStaticMarkup(await Page({searchParams:Promise.resolve({method:"cash"})}));
+  assert.match(html,/<span class="badge badge-green">Confirmed<\/span>/);
+  assert.match(html,/<span class="badge badge-blue">Covered by rewards<\/span>/);
+  assert.match(html,/₱279\.00/);assert.match(html,/₱0\.00/);
+  assert.doesNotMatch(html,/>Unpaid<|>Failed<|Prepare review|Needs review/);
+});
+
+test("booking payment details distinguish unconfirmed cash without changing saved payment state",()=>{
+  const base={status:'DELIVERED',paymentMethod:'CASH',paymentStatus:'UNPAID',customerPaidAmount:null,riderReceivedAmount:null};
+  const load=loader({});
   const {paymentPresentation}=load('src/lib/payment-presentation.ts');
   assert.equal(paymentPresentation({...base,status:'IN_TRANSIT'}).label,'Unpaid');
   assert.equal(paymentPresentation({...base,paymentStatus:'PENDING',riderReceivedAmount:294}).label,'Awaiting confirmation / review');

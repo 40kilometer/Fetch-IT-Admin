@@ -3,6 +3,8 @@ import { requireAdminPage } from "@/lib/admin-access";
 import { humanize } from "@/lib/admin-ui";
 import { BookingControls } from "./booking-controls";
 import { PAYMENT_STATUS_LABEL, PAYMENT_METHOD_LABEL, isDemoPayment } from "@/lib/payment-policy";
+import { getBookingRewardDiscount } from "@/lib/payment-records";
+import { paymentAmount } from "@/lib/payment-workspace";
 import { expireRiderOffers } from "@/lib/dispatch";
 import { riderSelect } from "@/lib/db-data";
 import Link from "next/link";
@@ -28,15 +30,19 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
   await requireAdminPage();
   await expireRiderOffers(db);
   const { id } = await params;
-  const booking = await db.booking.findUnique({
-    where: { id },
-    include: { dispatch: { select: { ...dispatchSelect, lastReason: true } }, deliveryProofs: { orderBy: { createdAt: "desc" } }, paymentEvents: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50 }, customer: true, rider: { select: riderSelect }, events: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] } },
-  });
+  const [booking, rewardDiscount] = await Promise.all([
+    db.booking.findUnique({
+      where: { id },
+      include: { dispatch: { select: { ...dispatchSelect, lastReason: true } }, deliveryProofs: { orderBy: { createdAt: "desc" } }, paymentEvents: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50 }, customer: true, rider: { select: riderSelect }, events: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] } },
+    }),
+    getBookingRewardDiscount(db, id),
+  ]);
   if (!booking) notFound();
 
   const isFinal = booking.status === "DELIVERED" || booking.status === "CANCELLED";
   const isRide = booking.type === "RIDE";
   const demo = isDemoPayment(booking.paymentMethod);
+  const hasReward = booking.paymentMethod === "CASH" && rewardDiscount?.gt(0);
   const canAssign = ["PENDING", "MATCHED", "ACCEPTED"].includes(booking.status) && !booking.pickedUpAt && (demo ? booking.paymentStatus === "PAID" : !booking.customerPaidAt && !booking.riderReceivedAt && !["PAID", "REFUNDED"].includes(booking.paymentStatus)) && (!booking.scheduledAt || booking.scheduledAt <= new Date());
   const riders = canAssign ? await db.user.findMany({ where: { role: "RIDER", isBanned: false, id: { not: booking.riderId ?? "" }, riderProfile: { vehicleClass: booking.vehicleClass }, riderPresence: freshPresenceWhere(), bookingsAsRider: { none: { status: { in: ["MATCHED", "ACCEPTED", "PICKED_UP", "IN_TRANSIT"] } } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }) : [];
 
@@ -97,7 +103,11 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
           <h2 style={{ fontSize: 15, fontWeight: 600, marginTop: 0 }}>Fare</h2>
           <Row label="Base fare" value={`₱${booking.baseFare.toFixed(2)}`} />
           <Row label="Surge" value={`×${booking.surgeMultiplier.toFixed(1)}`} />
-          <Row label="Total" value={`₱${booking.totalFare.toFixed(2)} ${booking.currency}`} />
+          <Row label={hasReward ? "Fare before rewards" : "Total"} value={`₱${booking.totalFare.toFixed(2)} ${booking.currency}`} />
+          {hasReward && <>
+            <Row label="Reward discount" value={`−${paymentAmount(rewardDiscount)}`} />
+            <Row label="Cash due after reward" value={<strong>{paymentAmount(booking.totalFare.minus(rewardDiscount))}</strong>} />
+          </>}
           <Row label="Payment method" value={PAYMENT_METHOD_LABEL[booking.paymentMethod]} />
           {demo && <><p className="muted small">Online entries are records only; these controls do not transfer funds.</p><Row label="Commission rate" value={`${(booking.demoCommissionBps ?? 0) / 100}%`} /><Row label="Commission" value={booking.demoCommission === null ? "After completion" : `₱${booking.demoCommission.toFixed(2)}`} /><Row label="Rider earnings" value={booking.demoRiderEarnings === null ? "After completion" : `₱${booking.demoRiderEarnings.toFixed(2)}`} /><Row label="Payout" value={booking.demoPayoutAt?.toLocaleString("en-PH", { timeZone: "Asia/Manila" }) ?? "Not recorded"} /><Row label="Payout reference" value={booking.demoPayoutReference ?? "—"} /></>}
           <Row label="Payment status" value={<PaymentRecordStatus record={booking} />} />

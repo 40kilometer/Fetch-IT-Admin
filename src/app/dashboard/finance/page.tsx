@@ -1,22 +1,76 @@
 import Link from "next/link";
-import type { Prisma } from "@prisma/client";
-import { StatusBadge } from "../status-badge";
-import { PAYMENT_METHOD_LABEL } from "@/lib/payment-policy";
+import { PageHeader, Pager } from "@/components/admin-ui";
+import { PaymentSearch, PaymentTabs } from "@/components/payment-workspace";
+import { queryLink, queryValue, type SearchParams } from "@/lib/admin-ui";
 import { db } from "@/lib/db";
+import { pageNumber } from "@/lib/operations";
+import { getPaymentRecords } from "@/lib/payment-records";
+import { PAYMENT_METHOD_LABEL } from "@/lib/payment-policy";
+import {
+  paymentAmount, paymentChannels, paymentDate, paymentFilters, paymentRecordsPath,
+  type PaymentChannel, type PaymentFilter,
+} from "@/lib/payment-workspace";
 import { requireStaffPage } from "@/lib/staff-access";
 import { hasPermission } from "@/lib/staff-policy";
-import { humanize, queryLink, queryValue, type SearchParams } from "@/lib/admin-ui";
-import { PAGE_SIZE, pageNumber } from "@/lib/operations";
-import { PageHeader, Pager } from "@/components/admin-ui";
-import {PaymentRecordStatus} from '@/components/payment-record-status';
+
 export default async function Page({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const staff = await requireStaffPage("finance"), query = await searchParams, ref = queryValue(query, "ref").trim().slice(0, 100), view = queryValue(query,"view") === "all" || ref ? "all" : "attention";
-  const where: Prisma.BookingWhereInput = { ...(ref?{refCode:ref}:{}), ...(view === "attention" ? {OR:[{paymentStatus:{in:["PENDING","FAILED"]}},{status:"DELIVERED",paymentStatus:"UNPAID"}]}:{}) };
-  const total = await db.booking.count({ where }), pages = Math.max(1, Math.ceil(total / PAGE_SIZE)), page = Math.min(pageNumber(queryValue(query, "page")), pages);
-  const bookings = await db.booking.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: PAGE_SIZE, skip: (page - 1) * PAGE_SIZE, select: { id: true, refCode: true, status: true, type: true, totalFare: true, paymentMethod: true, paymentStatus: true, customerPaidAmount: true, riderReceivedAmount: true, demoCommission: true, demoRiderEarnings: true, demoPayoutAt: true } });
-  return <div><PageHeader title="Payment records" />
-    <nav className="queue-tabs" aria-label="Payment views"><Link className={`btn ${view==="attention"?"btn-primary":""}`} href="/dashboard/finance" aria-current={view==="attention"?"page":undefined}>Needs attention</Link><Link className={`btn ${view==="all"?"btn-primary":""}`} href="/dashboard/finance?view=all" aria-current={view==="all"?"page":undefined}>All records</Link></nav><form key={ref+view} className="card filters payment-search"><input type="hidden" name="view" value={view}/><label>Exact booking reference<input name="ref" className="input" defaultValue={ref} maxLength={100} /></label><div className="filter-actions"><button className="btn btn-primary">Search</button><Link className="btn" href="/dashboard/finance">Clear filters</Link></div></form>
-    <details className="data-note"><summary>How payment status works</summary><p>Trip completion and payment confirmation are separate records. Cash is marked Paid after matching customer/rider confirmations or a recorded Admin payment review. A completed service with no confirmed cash collection shows Cash not confirmed. Online entries record payment and payout status. These controls do not transfer funds.</p></details>
-    <div className="card table-card"><table className="responsive-table"><thead><tr><th>Booking</th><th>Method</th><th>Payment status</th><th>Quoted fare</th><th>Accounting record</th><th>Actions</th></tr></thead><tbody>{bookings.map(b => <tr key={b.id}><td data-label="Booking">{hasPermission(staff.role, "operations") ? <Link className="text-link" href={`/dashboard/bookings/${b.id}`}>{b.refCode}</Link> : b.refCode}<div className="muted small"><StatusBadge status={b.status} type={b.type}/></div></td><td data-label="Method">{PAYMENT_METHOD_LABEL[b.paymentMethod]}</td><td data-label="Payment status"><PaymentRecordStatus record={b} compact />{b.demoPayoutAt && <p className="muted small">Payout recorded</p>}</td><td data-label="Quoted fare" className="money">₱{b.totalFare.toFixed(2)}</td><td data-label="Accounting record">{b.demoCommission !== null ? <><span>Commission: ₱{b.demoCommission.toFixed(2)}</span><div>Rider earnings: ₱{b.demoRiderEarnings?.toFixed(2) ?? "—"}</div></> : <><span>Customer confirmed: {b.customerPaidAmount === null ? "Not recorded" : `₱${b.customerPaidAmount.toFixed(2)}`}</span><div>Rider confirmed: {b.riderReceivedAmount === null ? "Not recorded" : `₱${b.riderReceivedAmount.toFixed(2)}`}</div></>}</td><td data-label="Actions">{["PENDING","FAILED"].includes(b.paymentStatus)||b.status==="DELIVERED"&&b.paymentStatus==="UNPAID"?<Link className="btn" href={`/dashboard/cases?bookingRef=${encodeURIComponent(b.refCode)}`}>Prepare review</Link>:<Link className="text-link" href={`/dashboard/bookings/${b.id}`}>View details →</Link>}</td></tr>)}</tbody></table>{!total && <p className="empty-state">{view === "attention" ? "No payments need attention. Open All records to browse payment history." : "No payment records match this reference."}</p>}</div><Pager page={page} pages={pages} total={total} noun="payment records" href={next => queryLink("/dashboard/finance", { ref, view }, next)} />
+  const staff = await requireStaffPage("finance");
+  const canOpenBookings = hasPermission(staff.role, "operations");
+  const query = await searchParams;
+  const legacyRef = queryValue(query, "ref").trim().slice(0, 100);
+  const q = (queryValue(query, "q").trim() || legacyRef).slice(0, 100);
+  const requestedChannel = queryValue(query, "method");
+  const legacyBooking = !requestedChannel && legacyRef
+    ? await db.booking.findUnique({ where: { refCode: legacyRef }, select: { paymentMethod: true } })
+    : null;
+  const channel: PaymentChannel = requestedChannel === "cash" || legacyBooking?.paymentMethod === "CASH" ? "cash" : "online";
+  const requestedStatus = queryValue(query, "status");
+  const statusKey = requestedStatus === "success" ? (channel === "cash" ? "confirmed" : "paid") : requestedStatus;
+  const filter: PaymentFilter = paymentFilters[channel].find(([value]) => value === statusKey)?.[0] ?? "all";
+  const href = (method: PaymentChannel, status: PaymentFilter, search = q, page = 1) =>
+    queryLink(paymentRecordsPath, { method, status: status === "all" ? "" : status, q: search }, page);
+
+  const { bookings, total, pages, page } = await getPaymentRecords(db, channel, filter, q, pageNumber(queryValue(query, "page")));
+  const amountLabel = channel === "cash" ? "Cash collected" : "Amount";
+
+  return <div className="payment-workspace">
+    <PageHeader title="Payment records" />
+    <PaymentTabs label="Payment method" items={paymentChannels.map(([value, label]) => ({
+      label, href: href(value, "all"), current: channel === value,
+    }))} />
+    <PaymentSearch action={paymentRecordsPath} values={{ method: channel, status: filter }} query={q}
+      label="Search payments" placeholder="Booking reference, customer, or rider" clearHref={href(channel, filter, "")} />
+    <div className="payment-filter-row">
+      <PaymentTabs label="Payment status" items={paymentFilters[channel].map(([value, label]) => ({
+        label, href: href(channel, value), current: filter === value,
+      }))} />
+      <p className="muted small">{channel === "online" ? "Online payments use test checkout." : "Customers pay riders directly in cash."}</p>
+    </div>
+
+    {bookings.length ? <div className="card table-card"><table className="responsive-table payment-table">
+      <thead><tr><th scope="col">Date</th><th scope="col">{amountLabel}</th><th scope="col">Customer</th>
+        <th scope="col">Rider</th><th scope="col">Status</th><th scope="col">Booking</th></tr></thead>
+      <tbody>{bookings.map(booking => {
+        const paidDate = booking.paidAt ?? booking.customerPaidAt;
+        const shownDate = paidDate ?? booking.createdAt;
+        const recordedAmount = booking.rewardCovered ? 0 : booking.customerPaidAmount;
+        const refunded = booking.paymentStatus === "REFUNDED";
+        const label = channel === "online" ? (refunded ? "Refunded" : "Paid")
+          : booking.rewardCovered ? "Covered by rewards" : "Confirmed";
+        return <tr key={booking.id}>
+          <td data-label="Date"><div><time dateTime={shownDate.toISOString()}>{paymentDate(shownDate)}</time>
+            <span className="muted small payment-subline">{paidDate ? "Payment date" : "Booking date"}</span></div></td>
+          <td data-label={amountLabel}><div><strong className="payment-amount">{paymentAmount(recordedAmount ?? booking.totalFare)}</strong>
+            {recordedAmount === null && <span className="muted small payment-subline">Booking fare</span>}</div></td>
+          <td data-label="Customer">{booking.customerName}</td>
+          <td data-label="Rider"><span className={booking.riderName ? undefined : "muted"}>{booking.riderName ?? "Unassigned"}</span></td>
+          <td data-label="Status"><div><span className={`badge badge-${refunded || booking.rewardCovered ? "blue" : "green"}`}>{label}</span>
+            {channel === "online" && <span className="muted small payment-subline">{PAYMENT_METHOD_LABEL[booking.paymentMethod]}{booking.demoPayoutAt ? " · Payout recorded" : ""}</span>}
+          </div></td>
+          <td data-label="Booking">{canOpenBookings ? <Link className="text-link" href={`/dashboard/bookings/${booking.id}`}>{booking.refCode}</Link> : booking.refCode}</td>
+        </tr>;
+      })}</tbody>
+    </table></div> : <p className="card empty-state">No {channel} payments match these filters.</p>}
+    <Pager page={page} pages={pages} total={total} noun="payment records" href={next => href(channel, filter, q, next)} />
   </div>;
 }

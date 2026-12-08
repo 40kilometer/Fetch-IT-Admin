@@ -578,3 +578,40 @@
     grid-column:auto
   }
 }
+
+.payment-workspace .payment-search {
+  margin-bottom: 12px;
+}
+.payment-filter-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+.payment-workspace .payment-filter-row .queue-tabs,
+.payment-filter-row p {
+  margin: 0;
+}
+.payment-table th,
+.payment-table td {
+  vertical-align: top;
+}
+.payment-subline {
+  display: block;
+  margin-top: 4px;
+}
+.payment-amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .payment-table td {
+    padding: 6px 0;
+  }
+  .payment-filter-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
