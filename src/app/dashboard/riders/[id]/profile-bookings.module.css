@@ -1,0 +1,64 @@
+.sections { display: grid; gap: 16px; }
+.panel { overflow: clip; }
+.heading { padding: 16px 20px; scroll-margin-top: 80px; }
+.list { list-style: none; margin: 0; padding: 0; }
+.list > li, .empty { border-top: 1px solid var(--border); }
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, .95fr) minmax(0, 2.1fr) minmax(5rem, .55fr) minmax(7.5rem, .82fr) 16px;
+  grid-template-areas: "identity destination fare status arrow";
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+  min-height: 64px;
+  color: var(--text);
+  transition: background-color .16s ease;
+}
+
+.identity { grid-area: identity; display: grid; gap: 4px; min-width: 0; }
+.identity strong, .destination { overflow-wrap: anywhere; }
+.service { font-size: 13px; color: var(--text-muted); }
+.service[data-service="DELIVERY"] { color: var(--orange-dark); }
+.service[data-service="RIDE"] { color: #17583e; }
+.destination { grid-area: destination; min-width: 0; }
+.fare { grid-area: fare; justify-self: end; font-weight: 600; font-variant-numeric: tabular-nums; }
+.status { grid-area: status; justify-self: end; min-width: 0; }
+.status > span { white-space: normal; line-height: 1.35; }
+.arrow { grid-area: arrow; justify-self: end; color: var(--text-muted); transition: transform .16s ease; }
+.empty { margin: 0; padding: 12px 20px 16px; color: var(--text-muted); font-size: 14px; }
+.row:focus-visible { outline-offset: -3px; background: #f7f9f7; }
+.visuallyHidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.reviews { display: grid; gap: 12px; }
+.review { display: grid; gap: 6px; padding: 8px 20px 16px; }
+.reviewHeader, .reviewHeader > div, .reviewMeta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
+.reviewHeader { justify-content: space-between; }
+.reviewHeader strong { overflow-wrap: anywhere; }
+.reviewRating { color: #8c550f; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.reviewLink { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 14px; }
+.reviewComment { margin: 0; white-space: pre-wrap; line-height: 1.55; }
+.reviewMeta { color: var(--text-muted); font-size: 13px; }
+
+@media (hover: hover) {
+  .row:hover { background: #f7f9f7; }
+  .row:hover .arrow { transform: translateX(3px); }
+}
+
+@media (max-width: 640px) {
+  .heading, .empty, .review { padding-inline: 16px; }
+  .row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "identity status" "destination destination" "fare arrow";
+    align-items: start;
+    gap: 8px 12px;
+    padding: 12px 16px;
+  }
+  .destination, .fare { font-size: 14px; }
+  .fare { justify-self: start; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row, .arrow { transition: none; }
+  .row:hover .arrow { transform: none; }
+}

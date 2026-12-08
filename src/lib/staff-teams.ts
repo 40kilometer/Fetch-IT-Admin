@@ -48,7 +48,10 @@ export function staffNavigation(role: string): StaffNavGroup[] {
       if (hasPermission(role, "support.manage")) links.push({ href: "/dashboard/team", label: "Support workload", icon: "team" });
     }
     if (team.slug === "safety") links.push({ href: "/dashboard/applications", label: "Rider applications", icon: "riders" });
-    if (team.caseKind) links.push({ href: teamReviews(team), label: "Safety reviews", icon: "cases" });
+    if (team.caseKind) {
+      if (admin) links.push({ href: "/dashboard/rider-performance", label: "Rider Performance", icon: "reports" });
+      links.push({ href: teamReviews(team), label: "Safety reviews", icon: "cases", hidden: admin });
+    }
     links.push({ href: `/dashboard/resources?team=${team.slug}`, label: "Knowledge & updates", icon: "resources" });
     if (admin) links.push({ href: `${teamHome(team)}/audit`, label: `${team.shortLabel} audit logs`, icon: "audit", management: true },
       { href: `${teamHome(team)}/staff`, label: `${team.shortLabel} staff`, icon: "team", management: true });
