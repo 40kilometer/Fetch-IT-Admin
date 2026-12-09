@@ -9,6 +9,8 @@ import { queryValue, type SearchParams } from '@/lib/admin-ui';
 import { getRiderPerformance, PERFORMANCE_SERVICES, PERFORMANCE_SERVICE_LABEL, serviceScore } from '@/lib/rider-performance';
 import { StatusBadge } from '../../status-badge';
 import { BanButton } from '../../ban-button';
+import { RiderCoverageEditor } from '@/components/rider-coverage-editor';
+import { riderCoverageOptions } from '@/lib/rider-coverage';
 import styles from '../../rider-performance/performance.module.css';
 import bookingStyles from './profile-bookings.module.css';
 
@@ -51,6 +53,7 @@ export default async function RiderProfile({params, searchParams}:{params:Promis
   return <div><Link className="muted small" href="/dashboard/riders">← Back to riders</Link><div className="page-heading" style={{marginTop:20}}><div><div className="eyebrow">RIDER PROFILE</div><h1>{rider.name}</h1><p className="muted small">{rider.email} · {rider.phone??'No phone supplied'}</p></div><BanButton userId={id} name={rider.name} isBanned={rider.isBanned}/></div>
   <section className="card profile-header"><div><span className={`badge ${rider.isBanned?'badge-red':rider.riderPresence?.isOnline?'badge-green':'badge-gray'}`}>{rider.isBanned?'Restricted':rider.riderPresence?.isOnline?'Online':'Offline'}</span><p>{VEHICLE_LABEL[rider.riderProfile?.vehicleClass??'']??'Vehicle not set'} · {rider.riderProfile?.vehiclePlate??'No plate supplied'}</p>{rider.banReason&&<p className="error-message">{rider.banReason}</p>}</div><div><p className="muted small">Last location update</p><strong>{rider.riderPresence?.locationAt?stamp(rider.riderPresence?.locationAt):'No location recorded'}</strong><p className="muted small">Profile updated {stamp(rider.riderProfile?.updatedAt ?? rider.updatedAt)}</p></div></section>
   <p><Link className="text-link" href={`/dashboard/audit?q=${encodeURIComponent(id)}`}>View restriction and restoration history →</Link></p><div className="stat-grid" style={{margin:'20px 0'}}>{[['Completed',completed],['Cancelled',cancelled],['Assigned bookings',total],['Overall customer rating',rating._avg.rating == null ? 'Not rated' : rating._avg.rating.toFixed(1)+' / 5']].map(([label,value])=><div className="card" style={{padding:20}} key={label}><p className="muted small">{label}</p><strong style={{fontSize:26}}>{value}</strong></div>)}</div>
+  <RiderCoverageEditor riderId={id} initialAreas={rider.riderCoverageAreas} options={riderCoverageOptions}/>
   <div className={bookingStyles.sections}>
     <ProfileBookings id="current-assignments" title="Current assignments" empty="No active assignments." bookings={active} />
     <ProfileBookings id="recent-bookings" title="Recent booking history" empty="No finished bookings yet." bookings={recent} />
