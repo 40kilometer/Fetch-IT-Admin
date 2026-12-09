@@ -10,10 +10,16 @@ export const paymentFilters = {
   cash: [["all", "All"], ["confirmed", "Confirmed"], ["covered", "Covered by rewards"]],
 } as const;
 export const riderPaymentViews = [["to-pay", "Fetch-It pays riders"], ["rider-fees", "Riders pay Fetch-It"]] as const;
+export const riderFeeBalanceModes = [["test", "Test Mode"], ["actual", "Actual balances"]] as const;
 
 export type PaymentChannel = typeof paymentChannels[number][0];
 export type PaymentFilter = typeof paymentFilters[PaymentChannel][number][0];
 export type RiderPaymentView = typeof riderPaymentViews[number][0];
+export type RiderFeeBalanceMode = typeof riderFeeBalanceModes[number][0];
+
+export function displayedFeeDueCents(actualDueCents: number, test: { dueCents: number } | null, mode: RiderFeeBalanceMode) {
+  return mode === "test" ? test?.dueCents ?? actualDueCents : actualDueCents;
+}
 
 const onlineMethods = Object.keys(PAYMENT_METHOD_LABEL).filter((method): method is Exclude<keyof typeof PAYMENT_METHOD_LABEL, "CASH"> => method !== "CASH");
 

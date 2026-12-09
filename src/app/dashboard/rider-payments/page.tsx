@@ -9,8 +9,8 @@ import { db } from "@/lib/db";
 import { PAGE_SIZE, pageNumber } from "@/lib/operations";
 import { listRiderPayouts, payoutQueueFilter, pendingRiderPayouts } from "@/lib/rider-payout-batch";
 import {
-  paymentAmount, paymentDate, paymentRecordsPath, payoutArrival, riderPaymentsPath, riderPaymentViews,
-  type RiderPaymentView,
+  paymentAmount, paymentDate, paymentRecordsPath, payoutArrival, riderFeeBalanceModes, riderPaymentsPath, riderPaymentViews,
+  type RiderFeeBalanceMode, type RiderPaymentView,
 } from "@/lib/payment-workspace";
 import { requireStaffPage } from "@/lib/staff-access";
 import { xenditTestKey } from "@/lib/xendit-test-payout";
@@ -23,8 +23,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
   const q = queryValue(query, "q").trim().slice(0, 100);
   const riderId = queryValue(query, "rider").slice(0, 100);
   const currentPage = pageNumber(queryValue(query, "page"));
+  const balanceMode: RiderFeeBalanceMode = queryValue(query, "balance") === "actual" ? "actual" : "test";
   const href = (selectedView: RiderPaymentView, search = q, rider = "", page = 1) =>
-    queryLink(riderPaymentsPath, { view: selectedView, q: search, rider }, page);
+    queryLink(riderPaymentsPath, { view: selectedView, q: search, rider, balance: selectedView === "rider-fees" ? balanceMode : "" }, page);
   const showFees = view === "rider-fees";
   const bookingFilter = payoutQueueFilter();
   const backHref = href(view);
@@ -39,19 +40,24 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
       label, href: href(value), current: view === value,
     }))} />
     <div className="card payment-toolbar">
-      {!riderId && <PaymentSearch action={riderPaymentsPath} values={{ view }} query={q} label="Search riders"
+      {showFees && <PaymentTabs compact label="Fee balance mode" items={riderFeeBalanceModes.map(([balance, label]) => ({
+        label, href: queryLink(riderPaymentsPath, { view, q, rider: riderId, balance }, 1), current: balance === balanceMode,
+      }))} />}
+      {!riderId && <PaymentSearch action={riderPaymentsPath} values={showFees ? { view, balance: balanceMode } : { view }} query={q} label="Search riders"
         placeholder="Rider name" clearHref={href(view, "")} />}
       <div className="payment-guidance">
-        <p>{showFees ? "Riders remit booking fees from cash jobs."
+        <p>{showFees ? "Cash booking fees are due 48 hours after the job starts, with a 24-hour grace period."
           : "Fetch-It pays rider earnings from completed, paid online bookings."}</p>
-        <p className="muted small">{showFees ? "Confirmed Xendit test payments update the test balance."
+        <p className="muted small">{showFees ? (balanceMode === "test"
+          ? "Test Mode applies confirmed Xendit test payments to the displayed balance."
+          : "Actual balances reflect recorded remittances.")
           : xenditTestKey() ? "Xendit Test Mode uses sample destinations for completed test bookings."
             : "Configure a Xendit development key to send test payouts."}</p>
       </div>
     </div>
     {showFees ? (
-      riderId ? <RiderFeeActivity riderId={riderId} currentPage={currentPage} backHref={backHref} pageHref={detailPageHref} />
-        : <RiderFeeQueue search={q} currentPage={currentPage} riderHref={riderHref} pageHref={queuePageHref} />
+      riderId ? <RiderFeeActivity riderId={riderId} mode={balanceMode} currentPage={currentPage} backHref={backHref} pageHref={detailPageHref} />
+        : <RiderFeeQueue search={q} mode={balanceMode} currentPage={currentPage} riderHref={riderHref} pageHref={queuePageHref} />
     ) : (
       riderId ? <RiderBookings riderId={riderId} bookingFilter={bookingFilter}
         currentPage={currentPage} backHref={backHref} pageHref={detailPageHref} />
