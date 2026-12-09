@@ -1,7 +1,7 @@
 import { bookingTransaction } from "./booking-transaction";
 import { scheduleReceiptDelivery } from "./receipt-email";
 import type { PrismaClient, PaymentStatus } from "@prisma/client";
-import { amountInCents, cashConfirmationAvailable, confirmationsMatch, deliveryCashCompletionError, isDemoPayment } from "./payment-policy";
+import { canReviewCashPaymentStatus, amountInCents, cashConfirmationAvailable, confirmationsMatch, deliveryCashCompletionError, isDemoPayment } from "./payment-policy";
 
 export class PaymentError extends Error {
   constructor(message: string, public status = 400) { super(message); }
@@ -86,6 +86,9 @@ export async function reviewPayment(db: PrismaClient, id: string, actor: Actor, 
     await tx.$queryRaw`SELECT "id" FROM "Booking" WHERE "id" = ${id} FOR UPDATE`;
     const booking = await tx.booking.findUnique({ where: { id } });
     if (!booking) throw new PaymentError("Booking not found.", 404);
+    if (booking.paymentMethod === "CASH" && !canReviewCashPaymentStatus(booking.status, status)) {
+      throw new PaymentError("A completed cash booking can only be marked paid or refunded.", 409);
+    }
     const suppliedReference = typeof body.reference === "string" ? body.reference.trim() : "";
     if (isDemoPayment(booking.paymentMethod) && booking.demoPayoutReference && !booking.demoPayoutAt) {
       throw new PaymentError("A payout is in progress for this booking.", 409);

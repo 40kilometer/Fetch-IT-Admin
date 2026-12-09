@@ -2,9 +2,13 @@
 import { useRef, useState } from "react";
 import { WorkspaceTabs } from "@/components/workspace-tabs";
 import { useRouter } from "next/navigation";
-import { PAYMENT_STATUS_LABEL, type PaymentStatus } from "@/lib/payment-policy";
+import { PAYMENT_STATUS_LABEL, canReviewCashPaymentStatus, type PaymentStatus } from "@/lib/payment-policy";
 export function BookingControls({ id, status, paymentStatus, reference, canAssign, riders, demo = false, canPayout = false, payoutRecorded = false, openPayout = false }: { id: string; status: string; paymentStatus: PaymentStatus; reference: string | null; canAssign: boolean; riders: { id: string; name: string }[]; demo?: boolean; canPayout?: boolean; payoutRecorded?: boolean; openPayout?: boolean }) {
   const router = useRouter();
+  const paymentOptions = (Object.keys(PAYMENT_STATUS_LABEL) as PaymentStatus[]).filter(value =>
+    demo ? value === "REFUNDED" : canReviewCashPaymentStatus(status, value),
+  );
+  const selectedPaymentStatus = demo ? "REFUNDED" : paymentOptions.includes(paymentStatus) ? paymentStatus : "";
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -24,7 +28,7 @@ export function BookingControls({ id, status, paymentStatus, reference, canAssig
   return <><WorkspaceTabs label="Booking actions" defaultValue={demo && openPayout ? "payout" : canAssign ? "assignment" : "payment"} items={[{ id: "payment", label: "Payment review", content: <>
     <section className="card" style={{ padding: 20 }}><h2>Payment review</h2><p className="muted small">{demo ? "Updates the payment record without transferring funds. Cancelling an active online booking records a refund." : "Update the record after checking the payment. Record a refund only after returning the money."}</p>
       {(!demo || (status === "DELIVERED" && paymentStatus === "PAID" && !payoutRecorded)) && <form onSubmit={event => send(event, "payment")}>
-        <label>Payment status<select className="input" name="status" defaultValue={demo ? "REFUNDED" : paymentStatus} disabled={busy || paymentStatus === "REFUNDED"}>{Object.entries(PAYMENT_STATUS_LABEL).filter(([value]) => !demo || value === "REFUNDED").map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <label>Payment status<select className="input" name="status" defaultValue={selectedPaymentStatus} required disabled={busy || paymentStatus === "REFUNDED"}>{!selectedPaymentStatus && <option value="" disabled>Choose a payment status</option>}{paymentOptions.map(value => <option key={value} value={value}>{PAYMENT_STATUS_LABEL[value]}</option>)}</select></label>
         <label>Reference number<input className="input" name="reference" defaultValue={reference ?? ""} maxLength={100} disabled={busy} /></label>
         <label>Reason / evidence<textarea required className="input" name="reason" maxLength={500} disabled={busy} placeholder="Describe how the payment was verified or corrected." /></label>
         <button className="btn btn-primary" disabled={busy || paymentStatus === "REFUNDED"}>{busy ? "Saving…" : demo ? "Record refund" : "Save payment review"}</button>
