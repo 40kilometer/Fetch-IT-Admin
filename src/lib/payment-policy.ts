@@ -27,6 +27,17 @@ export function confirmationsMatch(customer: unknown, rider: unknown, fare: unkn
   return total !== null && amountInCents(customer) === total && amountInCents(rider) === total;
 }
 
+export function cashDueForBooking(totalFare: unknown, rewardDiscount?: unknown) {
+  const fare = amountInCents(String(totalFare)) ?? 0;
+  const discount = amountInCents(String(rewardDiscount ?? 0)) ?? 0;
+  return Math.max(0, fare - discount) / 100;
+}
+
+export function rewardCoversFare(booking: { rewardStamps?: number | null; totalFare: unknown; rewardDiscount?: unknown }) {
+  const fare = amountInCents(String(booking.totalFare));
+  return booking.rewardStamps === 20 && fare !== null && amountInCents(String(booking.rewardDiscount)) === fare;
+}
+
 export function cashConfirmationAvailable(type: string, status: string, dropoffReachedAt?: unknown): boolean {
   if (type === "DELIVERY") return status === "DELIVERED" || (status === "IN_TRANSIT" && !!dropoffReachedAt);
   return ["ACCEPTED", "PICKED_UP", "IN_TRANSIT", "DELIVERED"].includes(status);
