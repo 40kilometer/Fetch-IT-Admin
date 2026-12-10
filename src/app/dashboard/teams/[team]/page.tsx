@@ -19,10 +19,8 @@ export default async function TeamPage({ params }: { params: Promise<{ team: str
   const descriptions: Record<string, string> = {
     "Support inbox": "Read requests, reply to customers, and follow up on unresolved conversations.",
     "Booking lookup": "Find a booking linked to a support request in your accessible queue.",
-    "Support workload": "Review team queues and coordinate assignments.",
     "Safety handoffs": "Track safety reports you sent from customer conversations.",
     "Rider applications": "Review application documents, request corrections, and track assessments.",
-    "Knowledge & updates": "Read guidance and announcements relevant to this team.",
   };
   const stats = [...(team.caseKind ? [{ label: "Open", count: open, href: teamReviews(team)+"&status=OPEN" }, { label: "In review", count: awaiting, href: teamReviews(team) + "&status=IN_REVIEW" }, { label: "Resolved", count: mine, href: teamReviews(team) + "&status=RESOLVED" }] : []), ...(tickets === null ? [] : [{ label: "Open support requests", count: tickets, href: "/dashboard/support?status=active" }])];
   const primary = tools.find(tool => tool.label === (team.slug === "customer-support" ? "Support inbox" : "Rider applications"));

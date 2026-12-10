@@ -90,7 +90,7 @@ test("booking payment details distinguish unconfirmed cash without changing save
 test('shared advisories show published operating guidance separately from monitored incidents',async()=>{
   const db={platformIncident:{findMany:async()=>[]},staffResource:{findMany:async input=>{assert.equal(input.where.kind,'ANNOUNCEMENT');return [{id:'advisory',title:'Shift coverage',body:'Claim work and record the next step.',updatedAt:new Date()}];}}};
   const Page=loader(db)('src/app/dashboard/incidents/page.tsx').default;
-  const html=renderToStaticMarkup(await Page());assert.match(html,/Team advisories/);assert.match(html,/Shift coverage/);assert.match(html,/Claim work and record the next step/);
+  const html=renderToStaticMarkup(await Page({ searchParams: Promise.resolve({}) }));assert.match(html,/Team advisories/);assert.match(html,/Shift coverage/);assert.match(html,/Claim work and record the next step/);
 });
 
 test("support conversation omits only the synthetic original already present on its current page", async () => {

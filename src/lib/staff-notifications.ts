@@ -18,7 +18,7 @@ export function noticeHref(entity: string, id: string) {
   if (entity === 'PAYMENT') return `/dashboard/bookings/${encoded}`;
   if (entity === 'APPLICATION') return `/dashboard/applications/${encoded}`;
   if (entity === 'SECURITY') return '/dashboard/account';
-  if (entity === 'RESOURCE') return '/dashboard/resources';
+  if (entity === 'RESOURCE') return `/dashboard/incidents?announcement=${encoded}#announcement-${encoded}`;
   return '/dashboard/incidents';
 }
 
