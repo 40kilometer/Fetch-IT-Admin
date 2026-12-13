@@ -5,6 +5,7 @@ import { amountInCents, isDemoPayment } from "./payment-policy";
 import { riderPayoutWhere } from "./payment-workspace";
 import { PaymentError } from "./payments";
 import { readRewardPayoutBookings, rewardPayoutKind } from "./rider-reward-payout";
+import { recordRiderRewardPayoutNotice } from "./rider-reward-notification";
 import {
   isLocalPayoutPreview, isPayoutMethod, payoutPayload, requestTestPayout, testPayoutDestination, testPayoutDestinations, xenditTestKey,
   type PayoutMethod, type ProviderResult, type TestPayoutPayload,
@@ -208,7 +209,8 @@ async function refreshPayout(db: PrismaClient, key: string, attempt: Attempt, re
     if (current.status !== "PROCESSING") return publicStatus(current);
     const where = { demoPayoutReference: reference, demoPayoutAt: null };
     if (result.status === "SUCCEEDED") {
-      const completed = await tx.booking.updateMany({ where, data: { demoPayoutAt: new Date() } });
+      const confirmedAt = new Date();
+      const completed = await tx.booking.updateMany({ where, data: { demoPayoutAt: confirmedAt } });
       if (completed.count !== current.review.items.length) throw new PaymentError("The payout needs reconciliation. Check its status before retrying.", 409);
       const events = current.review.items.map(item => demoPayoutEntries(
         { id: item.id, riderId, earnings: new Prisma.Decimal(item.cents).div(100) },
@@ -217,6 +219,11 @@ async function refreshPayout(db: PrismaClient, key: string, attempt: Attempt, re
       ));
       await tx.paymentEvent.createMany({ data: events.map(event => event.payment) });
       await tx.adminAudit.createMany({ data: events.map(event => event.audit) });
+      if (current.review.kind === "reward") {
+        await recordRiderRewardPayoutNotice(tx, {
+          reference, riderId, bookingId: current.review.items[0].id, totalCents: current.review.totalCents, confirmedAt,
+        });
+      }
     } else if (result.status === "FAILED") {
       await tx.booking.updateMany({ where, data: { demoPayoutReference: null } });
     }
