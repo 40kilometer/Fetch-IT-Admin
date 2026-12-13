@@ -9,7 +9,11 @@ export const paymentFilters = {
   online: [["all", "All"], ["paid", "Paid"], ["refunded", "Refunded"]],
   cash: [["all", "All"], ["confirmed", "Confirmed"], ["covered", "Covered by rewards"]],
 } as const;
-export const riderPaymentViews = [["to-pay", "Fetch-It pays riders"], ["rider-fees", "Riders pay Fetch-It"]] as const;
+export const riderPaymentViews = [
+  ["to-pay", "Fetch-It pays riders"],
+  ["reward-credits", "Reward credits"],
+  ["rider-fees", "Riders pay Fetch-It"],
+] as const;
 export const riderFeeBalanceModes = [["test", "Test Mode"], ["actual", "Actual balances"]] as const;
 
 export type PaymentChannel = typeof paymentChannels[number][0];

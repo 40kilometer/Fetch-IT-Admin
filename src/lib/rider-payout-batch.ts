@@ -4,6 +4,7 @@ import { demoPayoutEntries, type StaffPayoutActor } from "./demo-payments";
 import { amountInCents, isDemoPayment } from "./payment-policy";
 import { riderPayoutWhere } from "./payment-workspace";
 import { PaymentError } from "./payments";
+import { readRewardPayoutBookings, rewardPayoutKind } from "./rider-reward-payout";
 import {
   isLocalPayoutPreview, isPayoutMethod, payoutPayload, requestTestPayout, testPayoutDestination, testPayoutDestinations, xenditTestKey,
   type PayoutMethod, type ProviderResult, type TestPayoutPayload,
@@ -15,11 +16,14 @@ const select = {
   demoRiderEarnings: true, demoPayoutAt: true, demoPayoutReference: true, paymentReference: true,
 } satisfies Prisma.BookingSelect;
 type Booking = Prisma.BookingGetPayload<{ select: typeof select }>;
+type PayoutItem = { id: string; reference: string; cents: number };
+type PayoutKind = ReturnType<typeof rewardPayoutKind>;
 type TestDestination = NonNullable<ReturnType<typeof testPayoutDestination>>;
 type Review = ReturnType<typeof describeBatch> & {
   riderName: string;
   destination: TestDestination["display"];
   method?: PayoutMethod;
+  kind?: PayoutKind;
   reference: string;
   hasMore: boolean;
 };
@@ -41,10 +45,18 @@ export function payoutQueueFilter(): Prisma.BookingWhereInput {
   };
 }
 
-function describeBatch(riderId: string, destination: TestDestination, bookings: Booking[]) {
-  const items = bookings.map(row => ({
-    id: row.id, reference: row.refCode, cents: amountInCents(row.demoRiderEarnings?.toString()) ?? 0,
-  }));
+function onlineItems(bookings: Booking[]): PayoutItem[] {
+  return bookings.map(row => ({ id: row.id, reference: row.refCode, cents: amountInCents(row.demoRiderEarnings?.toString()) ?? 0 }));
+}
+
+async function rewardItems(tx: Pick<Prisma.TransactionClient, "$queryRaw">, riderId: string, ids?: string[]) {
+  const bookings = await readRewardPayoutBookings(tx, { riderId, ids });
+  return bookings.filter(booking =>
+    booking.eligibleForTestPayout && !booking.demoPayoutAt && !booking.demoPayoutReference
+  ).map(booking => ({ id: booking.id, reference: booking.refCode, cents: booking.cents }));
+}
+
+function describeBatch(riderId: string, destination: TestDestination, items: PayoutItem[]) {
   const entries = items.slice().sort((a, b) => a.id.localeCompare(b.id)).map(({ id, reference, cents }) => [id, reference, cents]);
   const revision = createHash("sha256").update(JSON.stringify([riderId, destination, entries])).digest("hex");
   return { items, revision, totalCents: items.reduce((total, item) => total + item.cents, 0) };
@@ -78,29 +90,35 @@ export async function listRiderPayouts(db: PrismaClient, riderId: string, search
     destination: attempt.review.destination, firstBooking: attempt.review.items[0] }));
 }
 
-export async function reviewRiderPayout(db: PrismaClient, riderId: string) {
+export async function reviewRiderPayout(db: PrismaClient, riderId: string, kind: PayoutKind = "online") {
   const [active] = await db.$queryRaw<Attempt[]>`SELECT * FROM "XenditTestPayout" WHERE "riderId" = ${riderId} AND "status" = 'PROCESSING'`;
   const available = Boolean(xenditTestKey());
-  if (active) return { ...active.review, method: active.review.method ?? "gcash", options: [], current: publicStatus(active), available };
+  if (active) {
+    if ((active.review.kind ?? "online") !== kind) {
+      throw new PaymentError("This rider already has another payout in progress.", 409);
+    }
+    return { ...active.review, method: active.review.method ?? "gcash", options: [], current: publicStatus(active), available };
+  }
   const bookingFilter = payoutQueueFilter();
   const rider = await db.user.findFirst({
     where: { id: riderId, role: "RIDER" },
     select: { name: true, bookingsAsRider: {
-      where: { ...bookingFilter, currency: "PHP", demoPayoutReference: null },
+      where: kind === "reward" ? { id: { in: [] } } : { ...bookingFilter, currency: "PHP", demoPayoutReference: null },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: batchLimit + 1, select,
     } },
   });
   if (!rider) throw new PaymentError("Rider not found.", 404);
-  if (!rider.bookingsAsRider.length) throw new PaymentError("This rider has no bookings waiting for payout.", 409);
+  const items = kind === "reward" ? await rewardItems(db, riderId) : onlineItems(rider.bookingsAsRider);
+  if (!items.length) throw new PaymentError("This rider has no bookings waiting for payout.", 409);
   const destinations = testPayoutDestinations(riderId, rider.name, !isLocalPayoutPreview());
   const [defaultDestination] = destinations;
   if (!defaultDestination) throw new PaymentError("This rider has no Xendit test destination.", 409);
-  const bookings = rider.bookingsAsRider.slice(0, batchLimit);
+  const batch = items.slice(0, batchLimit);
   const options = destinations.map(destination => ({ method: destination.method, ...destination.display,
-    revision: describeBatch(riderId, destination, bookings).revision }));
-  return { riderName: rider.name, ...describeBatch(riderId, defaultDestination, bookings),
+    revision: describeBatch(riderId, destination, batch).revision }));
+  return { riderName: rider.name, ...describeBatch(riderId, defaultDestination, batch),
     destination: defaultDestination.display, method: defaultDestination.method, options,
-    reference: `XENDIT-TEST-${randomUUID()}`, hasMore: rider.bookingsAsRider.length > batchLimit,
+    reference: `XENDIT-TEST-${randomUUID()}`, hasMore: items.length > batchLimit,
     current: null, available };
 }
 
@@ -108,11 +126,12 @@ export async function recordRiderPayout(
   db: PrismaClient,
   riderId: string,
   actor: StaffPayoutActor,
-  input: { bookingIds?: unknown; revision?: unknown; reference?: unknown; method?: unknown },
+  input: { bookingIds?: unknown; revision?: unknown; reference?: unknown; method?: unknown; kind?: unknown },
   key: string,
   requestProvider = requestTestPayout,
 ) {
   const { bookingIds, reference, revision, method = "gcash" } = input;
+  const kind = rewardPayoutKind(input.kind);
   if (!isPayoutMethod(method)) throw new PaymentError("Choose a payout method.");
   if (typeof reference !== "string" || !/^XENDIT-TEST-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/.test(reference) ||
       !Array.isArray(bookingIds) || bookingIds.length < 1 || bookingIds.length > batchLimit ||
@@ -127,7 +146,8 @@ export async function recordRiderPayout(
     if (!rider) throw new PaymentError("Rider not found.", 404);
     const [saved] = await tx.$queryRaw<Attempt[]>`SELECT * FROM "XenditTestPayout" WHERE "reference" = ${reference}`;
     if (saved) {
-      if (saved.riderId !== riderId || (saved.review.method ?? "gcash") !== method || saved.review.revision !== revision) {
+      if (saved.riderId !== riderId || (saved.review.method ?? "gcash") !== method || saved.review.revision !== revision ||
+          (saved.review.kind ?? "online") !== kind) {
         throw new PaymentError("The payout review changed.", 409);
       }
       return saved;
@@ -139,15 +159,23 @@ export async function recordRiderPayout(
     const destination = testPayoutDestination(riderId, rider.name, method, hosted);
     if (!destination) throw new PaymentError("This rider has no Xendit test destination.", 409);
     await tx.$queryRaw(Prisma.sql`SELECT id FROM "Booking" WHERE id IN (${Prisma.join(bookingIds)}) ORDER BY id FOR UPDATE`);
-    const bookings = await tx.booking.findMany({ where: { id: { in: bookingIds } }, select });
-    const reviewed = describeBatch(riderId, destination, bookings);
-    if (bookings.length !== bookingIds.length || reviewed.revision !== revision || bookings.some(row =>
-      row.riderId !== riderId || row.currency !== "PHP" || row.status !== "DELIVERED" || row.paymentStatus !== "PAID" ||
-      (hosted && !testReferences.some(prefix => row.paymentReference?.startsWith(prefix))) ||
-      !isDemoPayment(row.paymentMethod) || !row.demoRiderEarnings?.gt(0) || row.demoPayoutAt || row.demoPayoutReference
-    )) throw new PaymentError("The payout changed. Review the current bookings and total before confirming.", 409);
+    let items: PayoutItem[];
+    if (kind === "reward") {
+      items = await rewardItems(tx, riderId, bookingIds);
+    } else {
+      const bookings = await tx.booking.findMany({ where: { id: { in: bookingIds } }, select });
+      items = onlineItems(bookings.filter(row =>
+        row.riderId === riderId && row.currency === "PHP" && row.status === "DELIVERED" && row.paymentStatus === "PAID" &&
+        (!hosted || testReferences.some(prefix => row.paymentReference?.startsWith(prefix))) &&
+        isDemoPayment(row.paymentMethod) && row.demoRiderEarnings?.gt(0) && !row.demoPayoutAt && !row.demoPayoutReference
+      ));
+    }
+    const reviewed = describeBatch(riderId, destination, items);
+    if (items.length !== bookingIds.length || reviewed.revision !== revision) {
+      throw new PaymentError("The payout changed. Review the current bookings and total before confirming.", 409);
+    }
 
-    const review: Review = { ...reviewed, riderName: rider.name, destination: destination.display, method, reference, hasMore: false };
+    const review: Review = { ...reviewed, riderName: rider.name, destination: destination.display, method, kind, reference, hasMore: false };
     const payload = payoutPayload(reference, destination, review.totalCents);
     const [reserved] = await tx.$queryRaw<Attempt[]>`INSERT INTO "XenditTestPayout" ("reference", "riderId", "review", "payload", "actor", "status")
       VALUES (${reference}, ${riderId}, ${JSON.stringify(review)}::jsonb, ${JSON.stringify(payload)}::jsonb, ${JSON.stringify(actor)}::jsonb, 'PROCESSING')
@@ -184,7 +212,8 @@ async function refreshPayout(db: PrismaClient, key: string, attempt: Attempt, re
       if (completed.count !== current.review.items.length) throw new PaymentError("The payout needs reconciliation. Check its status before retrying.", 409);
       const events = current.review.items.map(item => demoPayoutEntries(
         { id: item.id, riderId, earnings: new Prisma.Decimal(item.cents).div(100) },
-        current.actor, reference, "Xendit Test Mode confirmed rider payout.",
+        current.actor, reference, current.review.kind === "reward"
+          ? "Xendit Test Mode confirmed a reward credit payout." : "Xendit Test Mode confirmed rider payout.",
       ));
       await tx.paymentEvent.createMany({ data: events.map(event => event.payment) });
       await tx.adminAudit.createMany({ data: events.map(event => event.audit) });

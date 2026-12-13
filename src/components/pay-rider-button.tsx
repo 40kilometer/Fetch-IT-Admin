@@ -54,7 +54,9 @@ function refreshProvider(signal: AbortSignal) {
   });
 }
 
-export function PayRiderButton({ riderId, riderName, pending = false }: { riderId: string; riderName: string; pending?: boolean }) {
+export function PayRiderButton({ riderId, riderName, pending = false, kind = "online" }: {
+  riderId: string; riderName: string; pending?: boolean; kind?: "online" | "reward";
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const saving = useRef(false);
   const headingId = useId();
@@ -78,7 +80,7 @@ export function PayRiderButton({ riderId, riderName, pending = false }: { riderI
   const total = review ? paymentAmount(review.totalCents / 100) : "";
   const trackingReference = open && checking && !terminal ? review?.reference : undefined;
   const providerId = status?.providerId;
-  const action = pending ? "View payout" : "Pay rider";
+  const action = pending ? "View payout" : kind === "reward" ? "Test reward payout" : "Pay rider";
 
   useEffect(() => {
     if (!trackingReference) return;
@@ -117,7 +119,8 @@ export function PayRiderButton({ riderId, riderName, pending = false }: { riderI
     setSubmitted(false);
     setSelectedMethod("");
     try {
-      const response = await fetch(`${endpoint}?rider=${encodeURIComponent(riderId)}`, { cache: "no-store" });
+      const query = new URLSearchParams({ rider: riderId, kind });
+      const response = await fetch(`${endpoint}?${query}`, { cache: "no-store" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not load the payout.");
       setReview(data);
@@ -137,7 +140,7 @@ export function PayRiderButton({ riderId, riderName, pending = false }: { riderI
       const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ riderId, bookingIds: review.items.map(item => item.id), revision, method, reference: review.reference }),
+        body: JSON.stringify({ riderId, bookingIds: review.items.map(item => item.id), revision, method, reference: review.reference, kind }),
       });
       const data = await response.json();
       if (!response.ok) {

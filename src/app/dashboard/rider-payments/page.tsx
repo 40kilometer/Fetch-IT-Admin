@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { PayRiderButton, RefreshRiderPaymentViews } from "@/components/pay-rider-button";
 import { PageHeader, Pager } from "@/components/admin-ui";
 import { RiderFeeActivity, RiderFeeQueue } from "@/components/rider-fee-workspace";
+import { RiderRewardCredits } from "@/components/rider-reward-credits";
 import { PaymentSearch, PaymentTabs } from "@/components/payment-workspace";
 import { queryLink, queryValue, type SearchParams } from "@/lib/admin-ui";
 import { db } from "@/lib/db";
@@ -19,9 +20,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
   await requireStaffPage("finance");
   const query = await searchParams;
   const requestedView = queryValue(query, "view");
-  const view: RiderPaymentView = requestedView === "rider-fees" || requestedView === "needs-payment" ? "rider-fees" : "to-pay";
+  const view: RiderPaymentView = requestedView === "needs-payment" ? "rider-fees"
+    : riderPaymentViews.find(([value]) => value === requestedView)?.[0] ?? "to-pay";
   const q = queryValue(query, "q").trim().slice(0, 100);
-  const riderId = queryValue(query, "rider").slice(0, 100);
+  const showRewards = view === "reward-credits";
+  const riderId = showRewards ? "" : queryValue(query, "rider").slice(0, 100);
   const currentPage = pageNumber(queryValue(query, "page"));
   const balanceMode: RiderFeeBalanceMode = queryValue(query, "balance") === "actual" ? "actual" : "test";
   const href = (selectedView: RiderPaymentView, search = q, rider = "", page = 1) =>
@@ -46,16 +49,20 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
       {!riderId && <PaymentSearch action={riderPaymentsPath} values={showFees ? { view, balance: balanceMode } : { view }} query={q} label="Search riders"
         placeholder="Rider name" clearHref={href(view, "")} />}
       <div className="payment-guidance">
-        <p>{showFees ? "Cash booking fees are due 48 hours after the job starts, with a 24-hour grace period."
+        <p>{showRewards ? "Reward credits cover the part of rider earnings the customer’s cash payment did not cover."
+          : showFees ? "Cash booking fees are due 48 hours after the job starts, with a 24-hour grace period."
           : "Fetch-It pays rider earnings from completed, paid online bookings."}</p>
-        <p className="muted small">{showFees ? (balanceMode === "test"
+        <p className="muted small">{showRewards ? "Xendit Test Mode payouts are available for test bookings."
+          : showFees ? (balanceMode === "test"
           ? "Test Mode applies confirmed Xendit test payments to the displayed balance."
           : "Actual balances reflect recorded remittances.")
           : xenditTestKey() ? "Xendit Test Mode uses sample destinations for completed test bookings."
             : "Configure a Xendit development key to send test payouts."}</p>
       </div>
     </div>
-    {showFees ? (
+    {showRewards ? (
+      <RiderRewardCredits search={q} currentPage={currentPage} pageHref={queuePageHref} />
+    ) : showFees ? (
       riderId ? <RiderFeeActivity riderId={riderId} mode={balanceMode} currentPage={currentPage} backHref={backHref} pageHref={detailPageHref} />
         : <RiderFeeQueue search={q} mode={balanceMode} currentPage={currentPage} riderHref={riderHref} pageHref={queuePageHref} />
     ) : (
@@ -64,7 +71,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
         : <RiderQueue riderWhere={riderWhere} bookingFilter={bookingFilter}
           currentPage={currentPage} riderHref={riderHref} pageHref={queuePageHref} />
     )}
-    {showFees ? <RefreshRiderPaymentViews /> : <PayoutActivity riderId={riderId} search={q} />}
+    {showFees && <RefreshRiderPaymentViews />}
+    {view === "to-pay" && <PayoutActivity riderId={riderId} search={q} />}
   </div>;
 }
 

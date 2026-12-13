@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { readRiderPayoutStatus, recordRiderPayout, refreshXenditPayouts, reviewRiderPayout } from "@/lib/rider-payout-batch";
 import { PaymentError } from "@/lib/payments";
+import { rewardPayoutKind } from "@/lib/rider-reward-payout";
 import { StaffError, staffRoute, text } from "@/lib/staff-http";
 import { isLocalPayoutPreview, xenditTestKey } from "@/lib/xendit-test-payout";
 
@@ -16,7 +17,7 @@ export const GET = staffRoute("finance", async req => {
   const reference = req.nextUrl.searchParams.get("reference");
   try {
     if (reference !== null) return NextResponse.json(await readRiderPayoutStatus(db, riderId, text(reference, 100)));
-    return NextResponse.json(await reviewRiderPayout(db, riderId));
+    return NextResponse.json(await reviewRiderPayout(db, riderId, rewardPayoutKind(req.nextUrl.searchParams.get("kind"))));
   } catch (error) {
     throwPayoutError(error);
   }
