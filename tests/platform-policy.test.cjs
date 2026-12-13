@@ -40,14 +40,30 @@ test('invalid or incomplete financial/service settings cannot be saved',()=>{
   const settings=defaultPlatformSettings();settings.fares.TRICYCLE.perKm=-1;assert.throws(()=>validatePlatformSettings(settings));
   assert.deepEqual(validatePlatformSettings(defaultPlatformSettings()),defaultPlatformSettings());
 });
-test('saved prices affect new ride and delivery quotes without mutating an earlier quote',{skip:!fs.existsSync(fareFile)&&'Set CUSTOMER_APP_PATH to include the Customer quote integration'},()=>{
-  const {quoteFare,quoteRideFare}=load(fareFile);
-  const input={pickup:{lat:16.03,lng:120.23},dropoff:{lat:16.05,lng:120.25},vehicleClass:'TRICYCLE',cargoWeightKg:0,when:new Date('2026-10-19T04:00:00Z')};
-  const settings=defaultPlatformSettings();const original=quoteFare({...input,settings});const recorded=original.fare.totalFare;
-  settings.fares.TRICYCLE.baseFare+=100;
-  const delivery=quoteFare({...input,settings}),ride=quoteRideFare({...input,settings});
-  assert.equal(delivery.fare.totalFare,recorded+100);assert.equal(ride.fare.totalFare,delivery.fare.totalFare);assert.equal(original.fare.totalFare,recorded);
-});
+test('saved delivery prices affect new delivery quotes and preserve passenger rates and earlier quotes',
+  { skip: !fs.existsSync(fareFile) && 'Set CUSTOMER_APP_PATH to include the Customer quote integration' }, () => {
+    const { quoteFare, quoteRideFare } = load(fareFile);
+    const input = {
+      pickup: { lat: 16.03, lng: 120.23 }, dropoff: { lat: 16.05, lng: 120.25 },
+      vehicleClass: 'TRICYCLE', cargoWeightKg: 0, passengers: 1,
+      route: { distanceKm: 5, durationSeconds: 600 }, when: new Date('2026-10-19T04:00:00Z'),
+    };
+    const settings = defaultPlatformSettings();
+    const originalDelivery = quoteFare({ ...input, settings });
+    const originalRide = quoteRideFare({ ...input, settings });
+    const recordedFare = { ...originalDelivery.fare };
+    settings.fares.TRICYCLE.baseFare += 100;
+    const updated = validatePlatformSettings(settings);
+    const delivery = quoteFare({ ...input, settings: updated });
+    const ride = quoteRideFare({ ...input, settings: updated });
+
+    assert.equal(recordedFare.totalFare, 120);
+    assert.equal(delivery.fare.totalFare, 220);
+    assert.equal(delivery.fare.bookingFee, recordedFare.bookingFee);
+    assert.equal(originalRide.fare.totalFare, 37.5);
+    assert.deepEqual(ride.fare, originalRide.fare);
+    assert.deepEqual(originalDelivery.fare, recordedFare);
+  });
 test('configured Philippine rush-hour surge respects the cap',()=>{
   const settings=defaultPlatformSettings();settings.fridayExtra=.5;settings.maxSurge=1.4;
   assert.equal(configuredSurge(settings,new Date('2026-10-16T10:00:00Z')),1.4);
