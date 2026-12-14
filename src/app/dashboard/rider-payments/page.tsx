@@ -31,7 +31,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
   const href = (selectedView: RiderPaymentView, search = q, rider = "", page = 1) =>
     queryLink(riderPaymentsPath, { view: selectedView, q: search, rider, balance: selectedView === "rider-fees" ? balanceMode : "" }, page);
   const showFees = view === "rider-fees";
-  const bookingFilter = payoutQueueFilter();
+  const bookingFilter: Prisma.BookingWhereInput = {
+    AND: [payoutQueueFilter(), { demoRiderEarnings: { gt: db.booking.fields.rewardDiscount } }],
+  };
   const backHref = href(view);
   const detailPageHref = (next: number) => href(view, q, riderId, next);
   const riderHref = (id: string) => href(view, q, id);
@@ -50,14 +52,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
       {!riderId && <PaymentSearch action={riderPaymentsPath} values={showFees ? { view, balance: balanceMode } : { view }} query={q} label="Search riders"
         placeholder="Rider name" clearHref={href(view, "")} />}
       <div className="payment-guidance">
-        <p>{showRewards ? "Online reward credits are included in the same payout as the online fare."
+        <p>{showRewards ? "See the rider earnings covered by discount vouchers and free standard rides."
           : showFees ? "Cash booking fees are due 48 hours after the job starts, with a 24-hour grace period."
-          : "Fetch-It pays rider earnings from completed, paid online bookings."}</p>
-        <p className="muted small">{showRewards ? "Xendit Test Mode payouts are available for test bookings."
+          : "Amounts here are the rider earnings remaining after reward credits."}</p>
+        <p className="muted small">{showRewards ? "For online bookings, the payout review includes both shares in one Xendit test transfer."
           : showFees ? (balanceMode === "test"
           ? "Test Mode applies confirmed Xendit test payments to the displayed balance."
           : "Actual balances reflect recorded remittances.")
-          : xenditTestKey() ? "Xendit Test Mode uses sample destinations for completed test bookings."
+          : xenditTestKey() ? "The Xendit test payout review includes any reward-funded share of the same online booking."
             : "Configure a Xendit development key to send test payouts."}</p>
       </div>
     </div>
@@ -71,12 +73,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
       riderId ? <RiderBookings riderId={riderId} bookingFilter={bookingFilter}
         currentPage={currentPage} backHref={backHref} pageHref={detailPageHref} />
         : <RiderQueue riderWhere={riderWhere} bookingFilter={bookingFilter}
-          currentPage={currentPage} riderHref={riderHref} rewardHref={id => href("reward-credits", q, id)}
-          pageHref={queuePageHref} />
+          currentPage={currentPage} riderHref={riderHref} pageHref={queuePageHref} />
     )}
     {showFees && <RefreshRiderPaymentViews />}
-    {view === "to-pay" && !riderId && <RiderRewardCredits search={q} riderId="" currentPage={1}
-      pageHref={queuePageHref} backHref={backHref} previewHref={href("reward-credits")} />}
     {view === "to-pay" && <PayoutActivity riderId={riderId} search={q} />}
   </div>;
 }
@@ -114,12 +113,11 @@ function RiderQueueStatus({ pending }: { pending: boolean }) {
   return <span className={`badge badge-${pending ? "amber" : "blue"}`}>{pending ? "Pending" : "Ready to pay"}</span>;
 }
 
-async function RiderQueue({ riderWhere, bookingFilter, currentPage, riderHref, rewardHref, pageHref }: {
+async function RiderQueue({ riderWhere, bookingFilter, currentPage, riderHref, pageHref }: {
   riderWhere: Prisma.UserWhereInput;
   bookingFilter: Prisma.BookingWhereInput;
   currentPage: number;
   riderHref: (id: string) => string;
-  rewardHref: (id: string) => string;
   pageHref: (page: number) => string;
 }) {
   const [onlineAmounts, vouchers] = await db.$transaction(async tx => Promise.all([
@@ -143,7 +141,8 @@ async function RiderQueue({ riderWhere, bookingFilter, currentPage, riderHref, r
   const riderIds = [...onlineByRider.keys()];
   const total = riderIds.length;
   const bookingCount = onlineAmounts.reduce((sum, row) => sum + row._count._all, 0);
-  const amountOwed = onlineAmounts.reduce((sum, row) => sum.add(row._sum.demoRiderEarnings ?? 0), new Prisma.Decimal(0));
+  const amountOwed = [...onlineByRider].reduce((sum, [id, row]) => sum
+    .add(row._sum.demoRiderEarnings ?? 0).minus(new Prisma.Decimal(includedCredits.get(id) ?? 0).div(100)), new Prisma.Decimal(0));
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = Math.min(currentPage, pages);
   const riders = total ? await db.user.findMany({
@@ -156,29 +155,25 @@ async function RiderQueue({ riderWhere, bookingFilter, currentPage, riderHref, r
     <dl className="payment-summary" aria-label="Queue totals">
       <div><dt>Riders</dt><dd>{total.toLocaleString("en-PH")}</dd></div>
       <div><dt>Bookings awaiting payout</dt><dd>{bookingCount.toLocaleString("en-PH")}</dd></div>
-      <div><dt>Owed to riders</dt><dd>{paymentAmount(amountOwed)}</dd></div>
+      <div><dt>Remaining after rewards</dt><dd>{paymentAmount(amountOwed)}</dd></div>
     </dl>
     {riders.length ? <div className="card table-card"><table className="responsive-table payment-table">
       <thead><tr><th scope="col">Rider</th><th scope="col">Status</th><th scope="col">Bookings</th>
-        <th scope="col">Owed to rider</th><th scope="col">Action</th></tr></thead>
+        <th scope="col">Remaining after rewards</th><th scope="col">Action</th></tr></thead>
       <tbody>{riders.map(rider => {
         const included = includedCredits.get(rider.id) ?? 0;
         const online = onlineByRider.get(rider.id);
         const pending = pendingRiders.has(rider.id);
-        const total = new Prisma.Decimal(online?._sum.demoRiderEarnings ?? 0);
+        const remaining = new Prisma.Decimal(online?._sum.demoRiderEarnings ?? 0).minus(new Prisma.Decimal(included).div(100));
         return <tr key={rider.id}><td data-label="Rider"><strong>{rider.name}</strong></td>
           <td data-label="Status"><RiderQueueStatus pending={pending} /></td>
           <td data-label="Bookings">{online?._count._all ?? 0}</td>
-          <td data-label="Owed to rider"><strong className="payment-amount">{paymentAmount(total)}</strong>
-            {online && <span className="muted small payment-subline">Online · {paymentAmount(new Prisma.Decimal(online._sum.demoRiderEarnings ?? 0).minus(included / 100))}</span>}
-            {included > 0 && <span className="muted small payment-subline">Reward credits · {paymentAmount(included / 100)}</span>}
-          </td>
+          <td data-label="Remaining after rewards"><strong className="payment-amount">{paymentAmount(remaining)}</strong></td>
           <td data-label="Action">
             {online && <div className="row-actions">
-              <PayRiderButton riderId={rider.id} riderName={rider.name} pending={pending} />
+              <PayRiderButton riderId={rider.id} riderName={rider.name} pending={pending} actionLabel="Review test payout" />
               <Link className="text-link" href={riderHref(rider.id)} aria-label={`View bookings for ${rider.name}`}>View bookings</Link>
             </div>}
-            {included > 0 && <Link className="text-link" href={rewardHref(rider.id)}>View reward bookings</Link>}
           </td>
         </tr>;
       })}</tbody>
@@ -215,11 +210,11 @@ async function RiderBookings({ riderId, bookingFilter, currentPage, backHref, pa
     <div className="page-heading"><h2 id="rider-payment-bookings">{rider?.name ?? "Rider bookings"}</h2>
       {rider && total > 0 && <div className="row-actions">
         <RiderQueueStatus pending={pendingRiders.has(riderId)} />
-        <PayRiderButton riderId={riderId} riderName={rider.name} pending={pendingRiders.has(riderId)} />
+        <PayRiderButton riderId={riderId} riderName={rider.name} pending={pendingRiders.has(riderId)} actionLabel="Review test payout" />
       </div>}</div>
     {bookings.length ? <div className="card table-card"><table className="responsive-table payment-table">
       <thead><tr><th scope="col">Completed</th><th scope="col">Booking</th><th scope="col">Customer</th>
-        <th scope="col">Rider earnings</th><th scope="col">Action</th></tr></thead>
+        <th scope="col">Remaining after rewards</th><th scope="col">Action</th></tr></thead>
       <tbody>{bookings.map(booking => {
         const split = onlineFunding(booking.demoRiderEarnings, booking.rewardDiscount);
         const date = booking.deliveredAt ?? booking.createdAt;
@@ -228,8 +223,7 @@ async function RiderBookings({ riderId, bookingFilter, currentPage, backHref, pa
             {!booking.deliveredAt && <span className="muted small payment-subline">Booking date</span>}</div></td>
           <td data-label="Booking"><Link className="text-link" href={`/dashboard/bookings/${booking.id}`}>{booking.refCode}</Link></td>
           <td data-label="Customer">{booking.customer.name}</td>
-          <td data-label="Rider earnings"><strong className="payment-amount">{paymentAmount(booking.demoRiderEarnings ?? 0)}</strong>
-            {split.rewardCents > 0 && <span className="payment-subline muted small">Online {paymentAmount(split.onlineCents / 100)} · Reward credits {paymentAmount(split.rewardCents / 100)}</span>}</td>
+          <td data-label="Remaining after rewards"><strong className="payment-amount">{paymentAmount(split.onlineCents / 100)}</strong></td>
           <td data-label="Action"><Link className="text-link" href={`/dashboard/bookings/${booking.id}?tab=payout`}>Open payout record</Link></td>
         </tr>;
       })}</tbody>

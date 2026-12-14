@@ -54,8 +54,8 @@ function refreshProvider(signal: AbortSignal) {
   });
 }
 
-export function PayRiderButton({ riderId, riderName, pending = false, kind = "online" }: {
-  riderId: string; riderName: string; pending?: boolean; kind?: "online" | "reward";
+export function PayRiderButton({ riderId, riderName, pending = false, kind = "online", actionLabel }: {
+  riderId: string; riderName: string; pending?: boolean; kind?: "online" | "reward"; actionLabel?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const saving = useRef(false);
@@ -80,7 +80,8 @@ export function PayRiderButton({ riderId, riderName, pending = false, kind = "on
   const total = review ? paymentAmount(review.totalCents / 100) : "";
   const trackingReference = open && checking && !terminal ? review?.reference : undefined;
   const providerId = status?.providerId;
-  const action = pending ? "View payout" : kind === "reward" ? "Test reward payout" : "Pay rider";
+  const action = pending ? "View payout" : actionLabel ?? (kind === "reward" ? "Test reward payout" : "Pay rider");
+  const rewardCents = review?.items.reduce((sum, item) => sum + (item.rewardCents ?? 0), 0) ?? 0;
 
   useEffect(() => {
     if (!trackingReference) return;
@@ -181,6 +182,10 @@ export function PayRiderButton({ riderId, riderName, pending = false, kind = "on
         </label>}
         <dl className="rider-payout-destination">
           <div><dt>Total payout</dt><dd>{total}</dd></div>
+          {kind === "online" && rewardCents > 0 && <>
+            <div><dt>Remaining after rewards</dt><dd>{paymentAmount((review.totalCents - rewardCents) / 100)}</dd></div>
+            <div><dt>Reward-funded share</dt><dd>{paymentAmount(rewardCents / 100)}</dd></div>
+          </>}
           {destination && <div><dt>Send to</dt><dd>{destination.channel} · ending in {destination.lastFour}<span>{destination.accountHolder}</span></dd></div>}
           {status?.status === "PROCESSING" && <div><dt>Estimated arrival</dt><dd>{status.estimatedArrivalAt
             ? <time dateTime={status.estimatedArrivalAt}>{payoutArrival(status.estimatedArrivalAt)}</time>

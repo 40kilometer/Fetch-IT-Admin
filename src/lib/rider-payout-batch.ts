@@ -8,7 +8,7 @@ import { PaymentError } from "./payments";
 import { readRewardPayoutBookings, rewardPayoutKind } from "./rider-reward-payout";
 import { recordRiderRewardPayoutNotice } from "./rider-reward-notification";
 import {
-  isLocalPayoutPreview, isPayoutMethod, payoutPayload, requestTestPayout, testPayoutDestination, testPayoutDestinations, xenditTestKey,
+  isLocalPayoutPreview, isPayoutMethod, onlineTestPaymentPrefixes, payoutPayload, requestTestPayout, testPayoutDestination, testPayoutDestinations, xenditTestKey,
   type PayoutMethod, type ProviderResult, type TestPayoutPayload,
 } from "./xendit-test-payout";
 
@@ -37,13 +37,11 @@ type Attempt = {
   actor: StaffPayoutActor;
 } & ProviderResult;
 
-const testReferences = ["TEST-", "DEMO-"];
-
 export function payoutQueueFilter(): Prisma.BookingWhereInput {
   if (isLocalPayoutPreview()) return riderPayoutWhere();
   return {
     ...riderPayoutWhere(), currency: "PHP",
-    OR: testReferences.map(prefix => ({ paymentReference: { startsWith: prefix } })),
+    OR: onlineTestPaymentPrefixes.map(prefix => ({ paymentReference: { startsWith: prefix } })),
   };
 }
 
@@ -168,7 +166,7 @@ export async function recordRiderPayout(
       const bookings = await tx.booking.findMany({ where: { id: { in: bookingIds } }, select });
       items = onlineItems(bookings.filter(row =>
         row.riderId === riderId && row.currency === "PHP" && row.status === "DELIVERED" && row.paymentStatus === "PAID" &&
-        (!hosted || testReferences.some(prefix => row.paymentReference?.startsWith(prefix))) &&
+        (!hosted || onlineTestPaymentPrefixes.some(prefix => row.paymentReference?.startsWith(prefix))) &&
         isDemoPayment(row.paymentMethod) && row.demoRiderEarnings?.gt(0) && !row.demoPayoutAt && !row.demoPayoutReference
       ));
     }

@@ -1,6 +1,7 @@
 import { onlineFunding } from "./online-funding";
 import { Prisma } from "@prisma/client";
 import { calculateCashFeeTotals, type CashFeeBooking } from "./rider-cash-fee-calculation";
+import { isLocalPayoutPreview, onlineTestPaymentPrefixes } from "./xendit-test-payout";
 
 // Immutable seed IDs, never an email suffix or a client-supplied role.
 const batch = 'demo_activity_rider_qa_20261213_v1_';
@@ -42,7 +43,7 @@ export async function readRewardPayoutBookings(
 ) {
   type RewardBooking = CashFeeBooking & {
     paymentMethod: string; demoRiderEarnings: Prisma.Decimal | null; refCode: string; riderId: string; riderName: string; customerId: string;
-    demoPayoutAt: Date | null; demoPayoutReference: string | null;
+    demoPayoutAt: Date | null; demoPayoutReference: string | null; paymentReference: string | null;
   };
   const nameFilter = search ? Prisma.sql`AND strpos(lower(u.name), lower(${search})) > 0` : Prisma.empty;
   const riderFilter = riderId ? Prisma.sql`AND b."riderId" = ${riderId}` : Prisma.empty;
@@ -50,7 +51,7 @@ export async function readRewardPayoutBookings(
   const bookings = await tx.$queryRaw<RewardBooking[]>`
     SELECT b.id, b."paymentMethod", b."demoRiderEarnings", b."refCode", b."riderId", u.name AS "riderName", b."customerId", b.type,
       b."totalFare", b."fareBreakdown", b."rewardDiscount", b."rewardStamps",
-      b."customerPaidAmount", b."riderReceivedAmount", b."demoPayoutAt", b."demoPayoutReference"
+      b."customerPaidAmount", b."riderReceivedAmount", b."demoPayoutAt", b."demoPayoutReference", b."paymentReference"
     FROM "Booking" b JOIN "User" u ON u.id = b."riderId"
     WHERE b.status = 'DELIVERED' AND b."paymentStatus" = 'PAID'
       AND b.currency = 'PHP' AND b."rewardDiscount" > 0 AND u.role = 'RIDER'
@@ -60,11 +61,14 @@ export async function readRewardPayoutBookings(
       ${nameFilter} ${riderFilter} ${idFilter}
     ORDER BY b."createdAt", b.id
   `;
+  const localPreview = isLocalPayoutPreview();
   return bookings.map(booking => ({
     ...booking,
     cents: booking.paymentMethod === "CASH" ? calculateCashFeeTotals([booking]).rewardCreditCents
       : onlineFunding(booking.demoRiderEarnings, booking.rewardDiscount).rewardCents,
     eligibleForTestPayout: booking.paymentMethod === "CASH" && testCustomers.has(booking.customerId) &&
       (testRiders.has(booking.riderId) || isQaRider(booking.riderId)),
+    eligibleForOnlineTestPayout: booking.paymentMethod !== "CASH" && (localPreview ||
+      onlineTestPaymentPrefixes.some(prefix => booking.paymentReference?.startsWith(prefix))),
   })).filter(booking => booking.cents > 0);
 }

@@ -3,6 +3,7 @@ import { PaymentError } from "./payments";
 
 const endpoint = "https://api.xendit.co/v3/payouts";
 const version = "2025-09-01";
+export const onlineTestPaymentPrefixes = ["TEST-", "DEMO-"] as const;
 
 export function isLocalPayoutPreview(env = process.env) {
   if (env.NODE_ENV !== "development" || env.VERCEL_ENV || !env.DATABASE_URL) return false;
