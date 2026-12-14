@@ -20,7 +20,7 @@ function load(file) {
   return exports;
 }
 
-const { reviewRiderPayout, recordRiderPayout } = load(require.resolve("../src/lib/rider-payout-batch.ts"));
+const { reviewRiderPayout, recordRiderPayout, refreshXenditPayouts } = load(require.resolve("../src/lib/rider-payout-batch.ts"));
 const { ONLINE_SHARE_PAID, REWARD_SHARE_PAID } = load(require.resolve("../src/lib/payout-shares.ts"));
 const actor = { uid: "staff", name: "Test Admin", role: "ADMIN" };
 const developmentKey = "xnd_development_mock";
@@ -98,7 +98,10 @@ function setup() {
     transfers.push([payload.reference_id, payload.payout_details.destination_amount]);
     return { status, providerId: "mock-" + transfers.length, failure: null, estimatedArrivalAt: null };
   });
-  return { review, send, bookings, events, transfers, notifications };
+  const confirmPending = () => refreshXenditPayouts(db, developmentKey, async (_, __, providerId) => ({
+    status: "SUCCEEDED", providerId, failure: null, estimatedArrivalAt: null,
+  }));
+  return { review, send, confirmPending, bookings, events, transfers, notifications };
 }
 
 test("reward payouts send each displayed credit and keep the remaining online balance separate", async () => {
@@ -121,7 +124,14 @@ test("reward payouts send each displayed credit and keep the remaining online ba
   assert.equal(new Set(fixture.transfers.map(([reference]) => reference)).size, 3);
   assert.deepEqual(fixture.events.filter(event => event.bookingId === "mixed")
     .map(event => [event.action, Number(event.amount)]), [[REWARD_SHARE_PAID, 60], [ONLINE_SHARE_PAID, 13]]);
-  assert.equal(fixture.notifications.length, 2);
+  assert.deepEqual(fixture.notifications.map(note => note.sourceId), [
+    "rider:reward-payout:" + fullReward.reference,
+    "rider:reward-payout:" + reward.reference,
+    "rider:online-payout:" + online.reference,
+  ]);
+  assert.match(fixture.notifications[0].body, /₱58\.40/);
+  assert.match(fixture.notifications[1].body, /₱60\.00/);
+  assert.match(fixture.notifications[2].body, /2 bookings · Xendit confirmed your ₱71\.40/);
 });
 
 test("a failed reward payment after the online share preserves the online receipt and permits a new review", async () => {
@@ -131,10 +141,25 @@ test("a failed reward payment after the online share preserves the online receip
   assert.match(partial, /^PARTIAL-XENDIT-TEST-/);
   const failedReview = await fixture.review("reward", "mixed");
   await fixture.send("reward", failedReview, "FAILED");
+  assert.equal(fixture.notifications.length, 1);
   assert.equal(fixture.bookings[0].demoPayoutReference, partial);
   assert.equal(fixture.bookings[0].demoPayoutAt, null);
   const reward = await fixture.review("reward", "mixed");
   await fixture.send("reward", reward);
   assert(fixture.bookings[0].demoPayoutAt);
   assert.deepEqual(fixture.transfers.map(([, cents]) => cents), [7140, 6000, 6000]);
+});
+
+test("the rider gets one notification when a pending test payout succeeds", async () => {
+  const fixture = setup();
+  const quote = await fixture.review("online");
+  await fixture.send("online", quote, "PROCESSING");
+  assert.equal(fixture.notifications.length, 0);
+  const [result] = await fixture.confirmPending();
+  assert.equal(result.status, "fulfilled");
+  assert.equal(result.value.status, "SUCCEEDED");
+  await fixture.confirmPending();
+  await fixture.send("online", quote);
+  assert.equal(fixture.notifications.length, 1);
+  assert.equal(fixture.notifications[0].customerId, "rider");
 });

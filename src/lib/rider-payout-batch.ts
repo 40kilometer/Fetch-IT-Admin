@@ -6,7 +6,7 @@ import { amountInCents, isDemoPayment } from "./payment-policy";
 import { riderPayoutWhere } from "./payment-workspace";
 import { PaymentError } from "./payments";
 import { readRewardPayoutBookings, rewardPayoutKind } from "./rider-reward-payout";
-import { recordRiderRewardPayoutNotice } from "./rider-reward-notification";
+import { recordRiderPayoutNotice } from "./rider-payout-notification";
 import { ONLINE_SHARE_PAID, PARTIAL_PAYOUT_PREFIX, REWARD_SHARE_PAID, payoutReservationAvailable } from "./payout-shares";
 import {
   isLocalPayoutPreview, isPayoutMethod, onlineTestPaymentPrefixes, payoutPayload, requestTestPayout, testPayoutDestination, testPayoutDestinations, xenditTestKey,
@@ -270,11 +270,10 @@ async function refreshPayout(db: PrismaClient, key: string, attempt: Attempt, re
         current.review.separateShares ? { ...payment, action: shareAction } : payment) });
       await tx.adminAudit.createMany({ data: events.map(({ audit }) =>
         current.review.separateShares ? { ...audit, action: shareAction } : audit) });
-      if (current.review.kind === "reward") {
-        await recordRiderRewardPayoutNotice(tx, {
-          reference, riderId, bookingId: current.review.items[0].id, totalCents: current.review.totalCents, confirmedAt,
-        });
-      }
+      await recordRiderPayoutNotice(tx, {
+        reference, riderId, bookingId: current.review.items[0].id, bookingCount: current.review.items.length,
+        kind: current.review.kind ?? "online", totalCents: current.review.totalCents, confirmedAt,
+      });
     } else if (result.status === "FAILED") {
       for (const item of current.review.items) {
         await tx.booking.updateMany({
