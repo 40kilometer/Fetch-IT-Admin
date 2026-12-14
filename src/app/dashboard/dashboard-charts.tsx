@@ -62,7 +62,7 @@ export function DashboardCharts({
   statusBreakdown,
   vehicleBreakdown,
   bookingTitle = "Bookings — last 14 days",
-  fareTitle = "Completed fare total — last 14 days",
+  fareTitle = "Gross completed fares — last 14 days",
 }: {
   days: DayPoint[];
   statusBreakdown: StatusPoint[];
@@ -149,8 +149,8 @@ export function DashboardCharts({
               width={40}
               tickFormatter={(v: number) => `₱${v}`}
             />
-            <Tooltip contentStyle={tooltipStyle} formatter={(v: number) => [`₱${v.toFixed(2)}`, "Completed fare"]} />
-            <Bar dataKey="revenue" name="Completed fare" fill={COLORS.green} radius={[4, 4, 0, 0]} />
+            <Tooltip contentStyle={tooltipStyle} formatter={(v: number) => [`₱${v.toFixed(2)}`, "Gross fare"]} />
+            <Bar dataKey="revenue" name="Gross fare" fill={COLORS.green} radius={[4, 4, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </ChartCard>

@@ -62,8 +62,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
         return <tr key={booking.id}>
           <td data-label="Date"><div><time dateTime={shownDate.toISOString()}>{paymentDate(shownDate)}</time>
             <span className="muted small payment-subline">{paidDate ? "Payment date" : "Booking date"}</span></div></td>
-          <td data-label={amountLabel}><div><strong className="payment-amount">{paymentAmount(recordedAmount ?? booking.totalFare)}</strong>
-            {recordedAmount === null && <span className="muted small payment-subline">Booking fare</span>}</div></td>
+          <td data-label={amountLabel}><div><strong className="payment-amount">{paymentAmount(recordedAmount ?? booking.totalFare.minus(booking.rewardDiscount))}</strong>
+            {Number(booking.rewardDiscount) > 0 ? <span className="muted small payment-subline">
+              {paymentAmount(booking.totalFare)} fare · {paymentAmount(booking.rewardDiscount)} voucher{refunded ? " returned" : ""}
+            </span> : recordedAmount === null && <span className="muted small payment-subline">Booking fare</span>}</div></td>
           <td data-label="Customer">{booking.customerName}</td>
           <td data-label="Rider"><span className={booking.riderName ? undefined : "muted"}>{booking.riderName ?? "Unassigned"}</span></td>
           <td data-label="Status"><div><span className={`badge badge-${refunded || booking.rewardCovered ? "blue" : "green"}`}>{label}</span>

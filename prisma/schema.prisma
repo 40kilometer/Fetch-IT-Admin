@@ -353,6 +353,7 @@ model Booking {
   cancellationReason  String?
   paymentMethod       PaymentMethod @default(CASH)
   paymentStatus       PaymentStatus @default(UNPAID)
+  rewardDiscount      Decimal       @default(0) @db.Decimal(12, 2)
   customerPaidAmount  Decimal?      @db.Decimal(12, 2)
   riderReceivedAmount Decimal?      @db.Decimal(12, 2)
   customerPaidAt      DateTime?

@@ -3,7 +3,7 @@ import { PAGE_SIZE } from "./operations";
 import type { PaymentChannel, PaymentFilter } from "./payment-workspace";
 
 type PaymentRow = Pick<Booking, "id" | "refCode" | "paymentMethod" | "paymentStatus" | "totalFare" |
-  "customerPaidAmount" | "paidAt" | "customerPaidAt" | "createdAt" | "demoPayoutAt"> & {
+  "rewardDiscount" | "customerPaidAmount" | "paidAt" | "customerPaidAt" | "createdAt" | "demoPayoutAt"> & {
     customerName: string;
     riderName: string | null;
     rewardCovered: boolean;
@@ -14,12 +14,6 @@ const rewardCovered = Prisma.sql`b."status" = 'DELIVERED' AND b."rewardStamps" =
 const cashDue = Prisma.sql`b."totalFare" - b."rewardDiscount"`;
 const cashConfirmed = Prisma.sql`b."customerPaidAt" IS NOT NULL AND b."riderReceivedAt" IS NOT NULL
   AND ${cashDue} > 0 AND b."customerPaidAmount" = ${cashDue} AND b."riderReceivedAmount" = ${cashDue}`;
-
-export async function getBookingRewardDiscount(db: PrismaClient, id: string) {
-  const [booking] = await db.$queryRaw<{ rewardDiscount: Prisma.Decimal }[]>`
-    SELECT "rewardDiscount" FROM "Booking" WHERE id = ${id}`;
-  return booking?.rewardDiscount;
-}
 
 export async function getPaymentRecords(db: PrismaClient, channel: PaymentChannel, filter: PaymentFilter, search: string, requestedPage: number) {
   const cash = filter === "covered" ? rewardCovered : filter === "confirmed" ? cashConfirmed
@@ -44,7 +38,7 @@ export async function getPaymentRecords(db: PrismaClient, channel: PaymentChanne
     const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
     const page = Math.min(requestedPage, pages);
     const bookings = await tx.$queryRaw<PaymentRow[]>`SELECT b.id, b."refCode", b."paymentMethod", b."paymentStatus",
-      b."totalFare", b."customerPaidAmount", b."paidAt", b."customerPaidAt", b."createdAt", b."demoPayoutAt",
+      b."totalFare", b."rewardDiscount", b."customerPaidAmount", b."paidAt", b."customerPaidAt", b."createdAt", b."demoPayoutAt",
       customer."name" AS "customerName", rider."name" AS "riderName", COALESCE(${rewardCovered}, false) AS "rewardCovered"
       ${records} ORDER BY b."createdAt" DESC, b.id DESC LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`;
     return { bookings, total, pages, page };

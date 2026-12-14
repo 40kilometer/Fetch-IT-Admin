@@ -73,6 +73,17 @@ test("cash payment records show confirmed cash and fully covered rewards",async(
   assert.doesNotMatch(html,/>Unpaid<|>Failed<|Prepare review|Needs review/);
 });
 
+test("online finance shows the paid balance, fare, and returned voucher", async () => {
+  const row = {id:"booking", refCode:"RIDE-ONLINE", createdAt:new Date(), totalFare:500, rewardDiscount:130,
+    paymentMethod:"DEMO_MAYA", paymentStatus:"REFUNDED", customerPaidAmount:370, rewardCovered:false};
+  const load = loader({$transaction:async run => run({$queryRaw:async query => query[0].startsWith("SELECT count") ? [{total:1n}] : [row]})});
+  const Page = load("src/app/dashboard/finance/page.tsx").default;
+  const html = renderToStaticMarkup(await Page({searchParams:Promise.resolve({method:"online"})}));
+  assert.match(html,/payment-amount">₱370\.00/);
+  assert.match(html,/₱500\.00 fare · ₱130\.00 voucher returned/);
+  assert.match(html,/Refunded/);
+});
+
 test("booking payment details distinguish unconfirmed cash without changing saved payment state",()=>{
   const base={status:'DELIVERED',paymentMethod:'CASH',paymentStatus:'UNPAID',customerPaidAmount:null,riderReceivedAmount:null};
   const load=loader({});

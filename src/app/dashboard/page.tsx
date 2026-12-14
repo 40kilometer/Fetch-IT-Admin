@@ -1,3 +1,4 @@
+import { paymentTotals } from "@/lib/payment-totals";
 import { expireRiderOffers } from "@/lib/dispatch";
 import { DemoActivityNotice, RiderApplicationSummary } from "@/components/overview-onboarding";
 import { db } from "@/lib/db";
@@ -20,7 +21,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
     db.user.count({ where: { role: "CUSTOMER", createdAt } }), db.user.count({ where: { role: "RIDER", createdAt } }),
     db.user.count({ where: { role: "RIDER", isBanned: false, riderPresence: { is: { isOnline: true } } } }),
     db.booking.aggregate({ where: { createdAt, status: "DELIVERED" }, _sum: { totalFare: true } }),
-    db.booking.findMany({ where: { createdAt }, select: { createdAt: true, status: true, totalFare: true } }),
+    db.booking.findMany({ where: { createdAt }, select: { createdAt: true, status: true, totalFare: true, paymentMethod: true, paymentStatus: true, customerPaidAmount: true, rewardDiscount: true, demoCommission: true } }),
     db.booking.groupBy({ where: { createdAt }, by: ["status"], _count: { _all: true } }),
     db.booking.groupBy({ where: { createdAt }, by: ["vehicleClass"], _count: { _all: true } }),
     db.booking.count({ where: bookingWhere({ attention: "unassigned" }, now) }), db.booking.count({ where: bookingWhere({ attention: "stalled" }, now) }), db.supportTicket.count({ where: awaitingSupportReply() }),
@@ -31,6 +32,8 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
     db.riderApplication.count({where:{status:"FORCE_APPROVAL_PENDING"}}),
     db.workflowCase.count({where:{status:{in:["OPEN","IN_REVIEW","REJECTED"]},assignedToId:null}}),
   ]);
+  const { cash, online } = paymentTotals(recentBookings);
+  const pesos = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" });
   const days: DayPoint[] = Array.from({ length: period.days }, (_, index) => {
     const date = new Date(period.since.getTime() + index * 86400000), key = new Date(date.getTime() + 8 * 3600000).toISOString().slice(0, 10);
     return { date: key, label: date.toLocaleDateString("en-PH", { timeZone: "Asia/Manila", month: "short", day: "numeric" }), bookings: 0, revenue: 0 };
@@ -46,9 +49,9 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
     <section className="section-block"><h2>Teams</h2><div className="admin-team-shortcuts">{[["/dashboard/teams/customer-support", "Customer Support", "Customer conversations"], ["/dashboard/finance", "Payment records", "Admin payment reviews"], ["/dashboard/rider-performance", "Rider Performance", "Service ratings and riders flagged for review"]].map(([href, title, description]) => <Link className="card" key={href} href={href}><strong>{title} <span aria-hidden="true">→</span></strong><span className="muted small">{description}</span></Link>)}</div></section>
     <details className="analytics-disclosure section-block"><summary>Activity & trends · {period.label}<span className="muted small">{totalBookings} bookings · Open analytics</span></summary><div className="analytics-content"><DemoActivityNotice since={period.since} until={period.until}/>
     <div className="section-heading"><h2>Activity · {period.label}</h2><nav className="queue-tabs" aria-label="Overview period">{[["1", "Today"], ["7", "Last 7 days"], ["30", "Last 30 days"]].map(([value, label]) => <Link className={`btn ${String(period.days) === value ? "btn-primary" : ""}`} aria-current={String(period.days) === value ? "page" : undefined} href={`/dashboard?period=${value}`} key={value}>{label}</Link>)}</nav></div>
-    <p className="muted small">Bookings and new accounts created in the selected Philippine-time period, through the time shown above. Outcomes reflect current status. Completed fares are quoted fares, not confirmed collections.</p>
-    <div className="stat-grid">{[["Bookings created", totalBookings], ["Delivery bookings", deliveryBookings], ["Ride bookings", rideBookings], ["Completed fare total", `₱${Number(fares._sum.totalFare ?? 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`], ["New customers", totalCustomers], ["New riders", totalRiders]].map(([label, value]) => <div className="card staff-stat" key={label}><p className="muted">{label}</p><strong>{value}</strong></div>)}</div>
-    <DashboardCharts days={days} statusBreakdown={statusGroups.map(group => ({ status: group.status, label: BOOKING_STATUS_LABEL[group.status] ?? group.status, count: group._count._all }))} vehicleBreakdown={vehicleGroups.map(group => ({ vehicleClass: group.vehicleClass, label: VEHICLE_LABEL[group.vehicleClass] ?? group.vehicleClass, count: group._count._all }))} bookingTitle={`Bookings created · ${period.label}`} fareTitle={`Completed fares by booking date · ${period.label}`} />
+    <p className="muted small">Bookings and new accounts created in the selected Philippine-time period, through the time shown above. Outcomes reflect current status. Gross fares include vouchers. Collections exclude vouchers and refunds.</p>
+    <div className="stat-grid">{[["Bookings created", totalBookings], ["Delivery bookings", deliveryBookings], ["Ride bookings", rideBookings], ["Gross completed fares", pesos.format(Number(fares._sum.totalFare ?? 0))], ["Cash collected", pesos.format(cash.collected)], ["Online collected (test)", pesos.format(online.collected)], ["Cash vouchers", pesos.format(cash.vouchers)], ["Online vouchers (test)", pesos.format(online.vouchers)], ["New customers", totalCustomers], ["New riders", totalRiders]].map(([label, value]) => <div className="card staff-stat" key={label}><p className="muted">{label}</p><strong>{value}</strong></div>)}</div>
+    <DashboardCharts days={days} statusBreakdown={statusGroups.map(group => ({ status: group.status, label: BOOKING_STATUS_LABEL[group.status] ?? group.status, count: group._count._all }))} vehicleBreakdown={vehicleGroups.map(group => ({ vehicleClass: group.vehicleClass, label: VEHICLE_LABEL[group.vehicleClass] ?? group.vehicleClass, count: group._count._all }))} bookingTitle={`Bookings created · ${period.label}`} fareTitle={`Gross completed fares by booking date · ${period.label}`} />
     </div></details>
     <RiderApplicationSummary/>
     <section className="section-block"><h2>Live platform status · all dates</h2><div className="live-stat-grid"><Link className="card staff-stat text-link" href="/dashboard/bookings?status=ACTIVE"><p>Active bookings now</p><strong>{activeBookings}</strong></Link><Link className="card staff-stat text-link" href="/dashboard/riders?status=online"><p>Riders online now</p><strong>{onlineRiders}</strong></Link></div></section>
