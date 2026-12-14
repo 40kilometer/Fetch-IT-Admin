@@ -44,6 +44,7 @@ export async function readRewardPayoutBookings(
   type RewardBooking = CashFeeBooking & {
     paymentMethod: string; demoRiderEarnings: Prisma.Decimal | null; refCode: string; riderId: string; riderName: string; customerId: string;
     demoPayoutAt: Date | null; demoPayoutReference: string | null; paymentReference: string | null;
+    deliveredAt: Date | null; createdAt: Date;
   };
   const nameFilter = search ? Prisma.sql`AND strpos(lower(u.name), lower(${search})) > 0` : Prisma.empty;
   const riderFilter = riderId ? Prisma.sql`AND b."riderId" = ${riderId}` : Prisma.empty;
@@ -51,7 +52,8 @@ export async function readRewardPayoutBookings(
   const bookings = await tx.$queryRaw<RewardBooking[]>`
     SELECT b.id, b."paymentMethod", b."demoRiderEarnings", b."refCode", b."riderId", u.name AS "riderName", b."customerId", b.type,
       b."totalFare", b."fareBreakdown", b."rewardDiscount", b."rewardStamps",
-      b."customerPaidAmount", b."riderReceivedAmount", b."demoPayoutAt", b."demoPayoutReference", b."paymentReference"
+      b."customerPaidAmount", b."riderReceivedAmount", b."demoPayoutAt", b."demoPayoutReference", b."paymentReference",
+      b."deliveredAt", b."createdAt"
     FROM "Booking" b JOIN "User" u ON u.id = b."riderId"
     WHERE b.status = 'DELIVERED' AND b."paymentStatus" = 'PAID'
       AND b.currency = 'PHP' AND b."rewardDiscount" > 0 AND u.role = 'RIDER'

@@ -4,16 +4,20 @@ import { PayRiderButton, RefreshRiderPaymentViews } from "@/components/pay-rider
 import { db } from "@/lib/db";
 import { PAGE_SIZE } from "@/lib/operations";
 import { paymentAmount } from "@/lib/payment-workspace";
+import { comparePayoutRows, type PayoutSort } from "@/lib/payout-sort";
 import { readRewardPayoutBookings } from "@/lib/rider-reward-payout";
 
-export async function RiderRewardCredits({ search, riderId, currentPage, pageHref, backHref }: {
+export async function RiderRewardCredits({ search, riderId, sort, currentPage, pageHref, backHref }: {
   search: string;
   riderId: string;
+  sort: PayoutSort;
   currentPage: number;
   pageHref: (page: number) => string;
   backHref: string;
 }) {
-  const credits = (await readRewardPayoutBookings(db, { search, riderId })).reverse();
+  const credits = (await readRewardPayoutBookings(db, { search, riderId }))
+    .map(booking => ({ ...booking, time: (booking.deliveredAt ?? booking.createdAt).getTime() }))
+    .sort((a, b) => comparePayoutRows(sort, a, b));
   const pages = Math.max(1, Math.ceil(credits.length / PAGE_SIZE));
   const page = Math.min(currentPage, pages);
   const rows = credits.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
