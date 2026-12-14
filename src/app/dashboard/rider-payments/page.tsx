@@ -10,7 +10,6 @@ import { queryLink, queryValue, type SearchParams } from "@/lib/admin-ui";
 import { db } from "@/lib/db";
 import { PAGE_SIZE, pageNumber } from "@/lib/operations";
 import { listRiderPayouts, payoutQueueFilter, pendingRiderPayouts } from "@/lib/rider-payout-batch";
-import { readRewardPayoutBookings } from "@/lib/rider-reward-payout";
 import {
   paymentAmount, paymentDate, paymentRecordsPath, payoutArrival, riderFeeBalanceModes, riderPaymentsPath, riderPaymentViews,
   type RiderFeeBalanceMode, type RiderPaymentView,
@@ -53,7 +52,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
       <div className="payment-guidance">
         <p>{showRewards ? "Online reward credits are included in the same payout as the online fare."
           : showFees ? "Cash booking fees are due 48 hours after the job starts, with a 24-hour grace period."
-          : "Review online booking earnings and eligible reward credits for test payouts."}</p>
+          : "Fetch-It pays rider earnings from completed, paid online bookings."}</p>
         <p className="muted small">{showRewards ? "Xendit Test Mode payouts are available for test bookings."
           : showFees ? (balanceMode === "test"
           ? "Test Mode applies confirmed Xendit test payments to the displayed balance."
@@ -71,11 +70,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
     ) : (
       riderId ? <RiderBookings riderId={riderId} bookingFilter={bookingFilter}
         currentPage={currentPage} backHref={backHref} pageHref={detailPageHref} />
-        : <RiderQueue riderWhere={riderWhere} search={q} bookingFilter={bookingFilter}
+        : <RiderQueue riderWhere={riderWhere} bookingFilter={bookingFilter}
           currentPage={currentPage} riderHref={riderHref} rewardHref={id => href("reward-credits", q, id)}
           pageHref={queuePageHref} />
     )}
     {showFees && <RefreshRiderPaymentViews />}
+    {view === "to-pay" && !riderId && <RiderRewardCredits search={q} riderId="" currentPage={1}
+      pageHref={queuePageHref} backHref={backHref} previewHref={href("reward-credits")} />}
     {view === "to-pay" && <PayoutActivity riderId={riderId} search={q} />}
   </div>;
 }
@@ -113,22 +114,20 @@ function RiderQueueStatus({ pending }: { pending: boolean }) {
   return <span className={`badge badge-${pending ? "amber" : "blue"}`}>{pending ? "Pending" : "Ready to pay"}</span>;
 }
 
-async function RiderQueue({ riderWhere, search, bookingFilter, currentPage, riderHref, rewardHref, pageHref }: {
+async function RiderQueue({ riderWhere, bookingFilter, currentPage, riderHref, rewardHref, pageHref }: {
   riderWhere: Prisma.UserWhereInput;
-  search: string;
   bookingFilter: Prisma.BookingWhereInput;
   currentPage: number;
   riderHref: (id: string) => string;
   rewardHref: (id: string) => string;
   pageHref: (page: number) => string;
 }) {
-  const [onlineAmounts, rewardBookings, vouchers] = await db.$transaction(async tx => Promise.all([
+  const [onlineAmounts, vouchers] = await db.$transaction(async tx => Promise.all([
     tx.booking.groupBy({
       by: ["riderId"],
       where: { AND: [bookingFilter, { rider: riderWhere }] },
       _count: { _all: true }, _sum: { demoRiderEarnings: true },
     }),
-    readRewardPayoutBookings(tx, { search }),
     tx.booking.findMany({
       where: { AND: [bookingFilter, { rider: riderWhere, rewardDiscount: { gt: 0 } }] },
       select: { riderId: true, rewardDiscount: true, demoRiderEarnings: true },
@@ -141,21 +140,10 @@ async function RiderQueue({ riderWhere, search, bookingFilter, currentPage, ride
     includedCredits.set(row.riderId, (includedCredits.get(row.riderId) ?? 0) + rewardCents);
   }
   const onlineByRider = new Map(onlineAmounts.flatMap(row => row.riderId ? [[row.riderId, row] as const] : []));
-  const rewardsByRider = new Map<string, { count: number; cents: number; pending: boolean }>();
-  for (const booking of rewardBookings) {
-    if (!booking.eligibleForTestPayout || booking.demoPayoutAt) continue;
-    const total = rewardsByRider.get(booking.riderId) ?? { count: 0, cents: 0, pending: false };
-    total.count += 1;
-    total.cents += booking.cents;
-    total.pending ||= Boolean(booking.demoPayoutReference);
-    rewardsByRider.set(booking.riderId, total);
-  }
-  const riderIds = [...new Set([...onlineByRider.keys(), ...rewardsByRider.keys()])];
+  const riderIds = [...onlineByRider.keys()];
   const total = riderIds.length;
-  const bookingCount = onlineAmounts.reduce((sum, row) => sum + row._count._all, 0)
-    + [...rewardsByRider.values()].reduce((sum, row) => sum + row.count, 0);
-  const amountOwed = onlineAmounts.reduce((sum, row) => sum.add(row._sum.demoRiderEarnings ?? 0), new Prisma.Decimal(0))
-    .add(new Prisma.Decimal([...rewardsByRider.values()].reduce((sum, row) => sum + row.cents, 0)).div(100));
+  const bookingCount = onlineAmounts.reduce((sum, row) => sum + row._count._all, 0);
+  const amountOwed = onlineAmounts.reduce((sum, row) => sum.add(row._sum.demoRiderEarnings ?? 0), new Prisma.Decimal(0));
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = Math.min(currentPage, pages);
   const riders = total ? await db.user.findMany({
@@ -176,31 +164,25 @@ async function RiderQueue({ riderWhere, search, bookingFilter, currentPage, ride
       <tbody>{riders.map(rider => {
         const included = includedCredits.get(rider.id) ?? 0;
         const online = onlineByRider.get(rider.id);
-        const reward = rewardsByRider.get(rider.id);
         const pending = pendingRiders.has(rider.id);
-        const total = new Prisma.Decimal(online?._sum.demoRiderEarnings ?? 0).add(new Prisma.Decimal(reward?.cents ?? 0).div(100));
+        const total = new Prisma.Decimal(online?._sum.demoRiderEarnings ?? 0);
         return <tr key={rider.id}><td data-label="Rider"><strong>{rider.name}</strong></td>
           <td data-label="Status"><RiderQueueStatus pending={pending} /></td>
-          <td data-label="Bookings">{(online?._count._all ?? 0) + (reward?.count ?? 0)}</td>
+          <td data-label="Bookings">{online?._count._all ?? 0}</td>
           <td data-label="Owed to rider"><strong className="payment-amount">{paymentAmount(total)}</strong>
             {online && <span className="muted small payment-subline">Online · {paymentAmount(new Prisma.Decimal(online._sum.demoRiderEarnings ?? 0).minus(included / 100))}</span>}
             {included > 0 && <span className="muted small payment-subline">Reward credits · {paymentAmount(included / 100)}</span>}
-            {reward && <span className="muted small payment-subline">Cash job credits · {paymentAmount(reward.cents / 100)}</span>}
           </td>
           <td data-label="Action">
             {online && <div className="row-actions">
-              {!reward?.pending && <PayRiderButton riderId={rider.id} riderName={rider.name} pending={pending} />}
+              <PayRiderButton riderId={rider.id} riderName={rider.name} pending={pending} />
               <Link className="text-link" href={riderHref(rider.id)} aria-label={`View bookings for ${rider.name}`}>View bookings</Link>
             </div>}
-            {included > 0 && !reward && <Link className="text-link" href={rewardHref(rider.id)}>View reward bookings</Link>}
-            {reward && <div className="row-actions">
-              {(!pending || reward.pending) && <PayRiderButton riderId={rider.id} riderName={rider.name} pending={reward.pending} kind="reward" />}
-              <Link className="text-link" href={rewardHref(rider.id)}>View reward bookings</Link>
-            </div>}
+            {included > 0 && <Link className="text-link" href={rewardHref(rider.id)}>View reward bookings</Link>}
           </td>
         </tr>;
       })}</tbody>
-    </table></div> : <p className="card empty-state">No online or reward payouts are waiting for this search.</p>}
+    </table></div> : <p className="card empty-state">No online bookings with recorded rider earnings are waiting for payout for this search.</p>}
     <Pager page={page} pages={pages} total={total} noun="riders" href={pageHref} />
   </>;
 }
