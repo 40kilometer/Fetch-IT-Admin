@@ -1,6 +1,17 @@
 import { Prisma } from "@prisma/client";
 import { calculateCashFeeTotals, type CashFeeBooking } from "./rider-cash-fee-calculation";
-import { isQaRider } from "./qa-dispatch";
+
+// Immutable seed IDs, never an email suffix or a client-supplied role.
+const batch = 'demo_activity_rider_qa_20261213_v1_';
+
+const qaRiders = [
+  'car21', 'car22', 'car23', 'car24', 'car25', 'car26',
+  'moto21', 'moto22', 'moto23', 'tri21', 'tri22', 'tri23', 'low2',
+].map(code => batch + code);
+
+function isQaRider(id: string) {
+  return qaRiders.includes(id);
+}
 
 const testCustomers = new Set([
   "demo_activity_rider_qa_20261210_v1_reward",

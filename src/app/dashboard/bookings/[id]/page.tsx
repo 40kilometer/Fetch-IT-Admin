@@ -1,4 +1,3 @@
-import { riderGroup } from '@/lib/qa-dispatch';
 import { dispatchSelect, freshPresenceWhere } from '@/lib/matching-policy';
 import { requireAdminPage } from "@/lib/admin-access";
 import { humanize, type SearchParams } from "@/lib/admin-ui";
@@ -46,7 +45,7 @@ export default async function BookingDetailPage({ params, searchParams }: { para
   const demo = isDemoPayment(booking.paymentMethod);
   const hasReward = booking.paymentMethod === "CASH" && rewardDiscount?.gt(0);
   const canAssign = ["PENDING", "MATCHED", "ACCEPTED"].includes(booking.status) && !booking.pickedUpAt && (demo ? booking.paymentStatus === "PAID" : !booking.customerPaidAt && !booking.riderReceivedAt && !["PAID", "REFUNDED"].includes(booking.paymentStatus)) && (!booking.scheduledAt || booking.scheduledAt <= new Date());
-  const riders = canAssign ? await db.user.findMany({ where: { role: "RIDER", isBanned: false, AND: [riderGroup(booking.customerId)], id: { not: booking.riderId ?? "" }, riderProfile: { vehicleClass: booking.vehicleClass }, riderPresence: freshPresenceWhere(), bookingsAsRider: { none: { status: { in: ["MATCHED", "ACCEPTED", "PICKED_UP", "IN_TRANSIT"] } } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }) : [];
+  const riders = canAssign ? await db.user.findMany({ where: { role: "RIDER", isBanned: false, id: { not: booking.riderId ?? "" }, riderProfile: { vehicleClass: booking.vehicleClass }, riderPresence: freshPresenceWhere(), bookingsAsRider: { none: { status: { in: ["MATCHED", "ACCEPTED", "PICKED_UP", "IN_TRANSIT"] } } } }, select: { id: true, name: true }, orderBy: { name: "asc" } }) : [];
 
   return (
     <div>
