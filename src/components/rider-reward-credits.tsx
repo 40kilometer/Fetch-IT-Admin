@@ -36,6 +36,7 @@ export async function RiderRewardCredits({ search, riderId, currentPage, pageHre
         <td data-label="Booking"><Link className="text-link" href={`/dashboard/bookings/${booking.id}`}>{booking.refCode}</Link></td>
         <td data-label="Reward credit"><strong className="payment-amount">{paymentAmount(booking.cents / 100)}</strong></td>
         <td data-label="Test payout">{booking.demoPayoutAt ? <span className="badge badge-green">Test payout confirmed</span>
+          : booking.paymentMethod !== "CASH" ? (booking.demoPayoutReference ? "Online payout pending" : "Included in online payout")
           : booking.eligibleForTestPayout ? <PayRiderButton riderId={booking.riderId} riderName={booking.riderName}
             kind="reward" pending={Boolean(booking.demoPayoutReference)} />
           : "Unavailable for this booking"}</td>

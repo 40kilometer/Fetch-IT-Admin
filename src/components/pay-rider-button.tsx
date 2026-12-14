@@ -12,7 +12,7 @@ type Review = {
   method: PayoutMethod;
   options: (Destination & { method: PayoutMethod; revision: string })[];
   current: Receipt | null;
-  items: { id: string; reference: string; cents: number }[];
+  items: { id: string; reference: string; cents: number; onlineCents?: number; rewardCents?: number }[];
 };
 type Receipt = {
   reference: string; totalCents: number; bookingCount: number;
@@ -189,7 +189,7 @@ export function PayRiderButton({ riderId, riderName, pending = false, kind = "on
         <details>
           <summary>{review.items.length} {review.items.length === 1 ? "booking" : "bookings"} included</summary>
           <dl className="rider-payout-bookings">
-            {review.items.map(item => <div key={item.id}><dt>{item.reference}</dt><dd>{paymentAmount(item.cents / 100)}</dd></div>)}
+            {review.items.map(item => <div key={item.id}><dt>{item.reference}{!!item.rewardCents && <span className="payment-subline muted small">Online {paymentAmount((item.onlineCents ?? 0) / 100)} · Reward credits {paymentAmount(item.rewardCents / 100)}</span>}</dt><dd>{paymentAmount(item.cents / 100)}</dd></div>)}
           </dl>
         </details>
         {review.hasMore && <p className="muted small">This payout covers the oldest {review.items.length} eligible bookings.</p>}

@@ -1,3 +1,4 @@
+import { onlineFunding } from "@/lib/online-funding";
 import Link from "next/link";
 import { Prisma } from "@prisma/client";
 import { PayRiderButton, RefreshRiderPaymentViews } from "@/components/pay-rider-button";
@@ -50,7 +51,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
       {!riderId && <PaymentSearch action={riderPaymentsPath} values={showFees ? { view, balance: balanceMode } : { view }} query={q} label="Search riders"
         placeholder="Rider name" clearHref={href(view, "")} />}
       <div className="payment-guidance">
-        <p>{showRewards ? "Reward credits cover the part of rider earnings the customer’s cash payment did not cover."
+        <p>{showRewards ? "Online reward credits are included in the same payout as the online fare."
           : showFees ? "Cash booking fees are due 48 hours after the job starts, with a 24-hour grace period."
           : "Review online booking earnings and eligible reward credits for test payouts."}</p>
         <p className="muted small">{showRewards ? "Xendit Test Mode payouts are available for test bookings."
@@ -121,14 +122,24 @@ async function RiderQueue({ riderWhere, search, bookingFilter, currentPage, ride
   rewardHref: (id: string) => string;
   pageHref: (page: number) => string;
 }) {
-  const [onlineAmounts, rewardBookings] = await Promise.all([
-    db.booking.groupBy({
+  const [onlineAmounts, rewardBookings, vouchers] = await db.$transaction(async tx => Promise.all([
+    tx.booking.groupBy({
       by: ["riderId"],
       where: { AND: [bookingFilter, { rider: riderWhere }] },
       _count: { _all: true }, _sum: { demoRiderEarnings: true },
     }),
-    readRewardPayoutBookings(db, { search }),
-  ]);
+    readRewardPayoutBookings(tx, { search }),
+    tx.booking.findMany({
+      where: { AND: [bookingFilter, { rider: riderWhere, rewardDiscount: { gt: 0 } }] },
+      select: { riderId: true, rewardDiscount: true, demoRiderEarnings: true },
+    }),
+  ]), { isolationLevel: "RepeatableRead" });
+  const includedCredits = new Map<string, number>();
+  for (const row of vouchers) {
+    if (!row.riderId) continue;
+    const { rewardCents } = onlineFunding(row.demoRiderEarnings, row.rewardDiscount);
+    includedCredits.set(row.riderId, (includedCredits.get(row.riderId) ?? 0) + rewardCents);
+  }
   const onlineByRider = new Map(onlineAmounts.flatMap(row => row.riderId ? [[row.riderId, row] as const] : []));
   const rewardsByRider = new Map<string, { count: number; cents: number; pending: boolean }>();
   for (const booking of rewardBookings) {
@@ -163,6 +174,7 @@ async function RiderQueue({ riderWhere, search, bookingFilter, currentPage, ride
       <thead><tr><th scope="col">Rider</th><th scope="col">Status</th><th scope="col">Bookings</th>
         <th scope="col">Owed to rider</th><th scope="col">Action</th></tr></thead>
       <tbody>{riders.map(rider => {
+        const included = includedCredits.get(rider.id) ?? 0;
         const online = onlineByRider.get(rider.id);
         const reward = rewardsByRider.get(rider.id);
         const pending = pendingRiders.has(rider.id);
@@ -171,14 +183,16 @@ async function RiderQueue({ riderWhere, search, bookingFilter, currentPage, ride
           <td data-label="Status"><RiderQueueStatus pending={pending} /></td>
           <td data-label="Bookings">{(online?._count._all ?? 0) + (reward?.count ?? 0)}</td>
           <td data-label="Owed to rider"><strong className="payment-amount">{paymentAmount(total)}</strong>
-            {online && <span className="muted small payment-subline">Online · {paymentAmount(online._sum.demoRiderEarnings ?? 0)}</span>}
-            {reward && <span className="muted small payment-subline">Rewards · {paymentAmount(reward.cents / 100)}</span>}
+            {online && <span className="muted small payment-subline">Online · {paymentAmount(new Prisma.Decimal(online._sum.demoRiderEarnings ?? 0).minus(included / 100))}</span>}
+            {included > 0 && <span className="muted small payment-subline">Reward credits · {paymentAmount(included / 100)}</span>}
+            {reward && <span className="muted small payment-subline">Cash job credits · {paymentAmount(reward.cents / 100)}</span>}
           </td>
           <td data-label="Action">
             {online && <div className="row-actions">
               {!reward?.pending && <PayRiderButton riderId={rider.id} riderName={rider.name} pending={pending} />}
               <Link className="text-link" href={riderHref(rider.id)} aria-label={`View bookings for ${rider.name}`}>View bookings</Link>
             </div>}
+            {included > 0 && !reward && <Link className="text-link" href={rewardHref(rider.id)}>View reward bookings</Link>}
             {reward && <div className="row-actions">
               {(!pending || reward.pending) && <PayRiderButton riderId={rider.id} riderName={rider.name} pending={reward.pending} kind="reward" />}
               <Link className="text-link" href={rewardHref(rider.id)}>View reward bookings</Link>
@@ -209,7 +223,7 @@ async function RiderBookings({ riderId, bookingFilter, currentPage, backHref, pa
   const bookings = total ? await db.booking.findMany({
     where, take: PAGE_SIZE, skip: (page - 1) * PAGE_SIZE, orderBy: [{ deliveredAt: "desc" }, { id: "desc" }],
     select: {
-      id: true, refCode: true, demoRiderEarnings: true, deliveredAt: true, createdAt: true,
+      id: true, refCode: true, demoRiderEarnings: true, rewardDiscount: true, deliveredAt: true, createdAt: true,
       customer: { select: { name: true } },
     },
   }) : [];
@@ -225,13 +239,15 @@ async function RiderBookings({ riderId, bookingFilter, currentPage, backHref, pa
       <thead><tr><th scope="col">Completed</th><th scope="col">Booking</th><th scope="col">Customer</th>
         <th scope="col">Rider earnings</th><th scope="col">Action</th></tr></thead>
       <tbody>{bookings.map(booking => {
+        const split = onlineFunding(booking.demoRiderEarnings, booking.rewardDiscount);
         const date = booking.deliveredAt ?? booking.createdAt;
         return <tr key={booking.id}>
           <td data-label={booking.deliveredAt ? "Completed" : "Booking date"}><div><time dateTime={date.toISOString()}>{paymentDate(date)}</time>
             {!booking.deliveredAt && <span className="muted small payment-subline">Booking date</span>}</div></td>
           <td data-label="Booking"><Link className="text-link" href={`/dashboard/bookings/${booking.id}`}>{booking.refCode}</Link></td>
           <td data-label="Customer">{booking.customer.name}</td>
-          <td data-label="Rider earnings"><strong className="payment-amount">{paymentAmount(booking.demoRiderEarnings ?? 0)}</strong></td>
+          <td data-label="Rider earnings"><strong className="payment-amount">{paymentAmount(booking.demoRiderEarnings ?? 0)}</strong>
+            {split.rewardCents > 0 && <span className="payment-subline muted small">Online {paymentAmount(split.onlineCents / 100)} · Reward credits {paymentAmount(split.rewardCents / 100)}</span>}</td>
           <td data-label="Action"><Link className="text-link" href={`/dashboard/bookings/${booking.id}?tab=payout`}>Open payout record</Link></td>
         </tr>;
       })}</tbody>

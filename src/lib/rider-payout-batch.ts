@@ -1,3 +1,4 @@
+import { onlineFunding } from "./online-funding";
 import { createHash, randomUUID } from "node:crypto";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { demoPayoutEntries, type StaffPayoutActor } from "./demo-payments";
@@ -14,7 +15,7 @@ import {
 const batchLimit = 100;
 const select = {
   id: true, refCode: true, riderId: true, status: true, paymentMethod: true, paymentStatus: true, currency: true,
-  demoRiderEarnings: true, demoPayoutAt: true, demoPayoutReference: true, paymentReference: true,
+  demoRiderEarnings: true, rewardDiscount: true, demoPayoutAt: true, demoPayoutReference: true, paymentReference: true,
 } satisfies Prisma.BookingSelect;
 type Booking = Prisma.BookingGetPayload<{ select: typeof select }>;
 type PayoutItem = { id: string; reference: string; cents: number };
@@ -47,7 +48,7 @@ export function payoutQueueFilter(): Prisma.BookingWhereInput {
 }
 
 function onlineItems(bookings: Booking[]): PayoutItem[] {
-  return bookings.map(row => ({ id: row.id, reference: row.refCode, cents: amountInCents(row.demoRiderEarnings?.toString()) ?? 0 }));
+  return bookings.map(row => ({ id: row.id, reference: row.refCode, ...onlineFunding(row.demoRiderEarnings, row.rewardDiscount), cents: amountInCents(row.demoRiderEarnings?.toString()) ?? 0 }));
 }
 
 async function rewardItems(tx: Pick<Prisma.TransactionClient, "$queryRaw">, riderId: string, ids?: string[]) {
