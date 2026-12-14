@@ -60,11 +60,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
         <p>{showRewards ? "See the rider earnings covered by discount vouchers and free standard rides."
           : showFees ? "Cash booking fees are due 48 hours after the job starts, with a 24-hour grace period."
           : "Amounts here are the rider earnings remaining after reward credits."}</p>
-        <p className="muted small">{showRewards ? "For online bookings, the payout review includes both shares in one Xendit test transfer."
+        <p className="muted small">{showRewards ? "Each test payout sends the reward credit shown for that booking."
           : showFees ? (balanceMode === "test"
           ? "Test Mode applies confirmed Xendit test payments to the displayed balance."
           : "Actual balances reflect recorded remittances.")
-          : xenditTestKey() ? "The Xendit test payout review includes any reward-funded share of the same online booking."
+          : xenditTestKey() ? "Send reward credits from the Reward credits tab."
             : "Configure a Xendit development key to send test payouts."}</p>
       </div>
     </div>
@@ -81,12 +81,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
           currentPage={currentPage} riderHref={riderHref} pageHref={queuePageHref} />
     )}
     {showFees && <RefreshRiderPaymentViews />}
-    {view === "to-pay" && <PayoutActivity riderId={riderId} search={q} />}
+    {!showFees && <PayoutActivity riderId={riderId} search={q} kind={showRewards ? "reward" : "online"} />}
   </div>;
 }
 
-async function PayoutActivity({ riderId, search }: { riderId: string; search: string }) {
-  const payouts = await listRiderPayouts(db, riderId, search);
+async function PayoutActivity({ riderId, search, kind }: { riderId: string; search: string; kind: "online" | "reward" }) {
+  const payouts = await listRiderPayouts(db, riderId, search, kind);
   if (!payouts.length) return null;
 
   return <section className="rider-payout-activity" aria-labelledby="payout-activity-title">
@@ -100,7 +100,9 @@ async function PayoutActivity({ riderId, search }: { riderId: string; search: st
         const pending = payout.status === "PROCESSING";
         return <tr key={payout.reference}>
           <td data-label="Rider">{payout.riderName}</td>
-          <td data-label="Amount"><strong className="payment-amount">{paymentAmount(payout.totalCents / 100)}</strong></td>
+          <td data-label="Amount"><strong className="payment-amount">{paymentAmount(payout.totalCents / 100)}</strong>
+            <span className="muted small payment-subline">{payout.kind === "reward" ? "Reward credits"
+              : payout.separateShares ? "Remaining earnings" : "Online payout"}</span></td>
           <td data-label="Method">{payout.destination.channel}</td>
           <td data-label="Status"><span className={`badge badge-${paid ? "green" : pending ? "amber" : "red"}`}>{paid ? "Paid" : pending ? "Pending" : "Failed"}</span></td>
           <td data-label="Estimated arrival">{pending && payout.estimatedArrivalAt
@@ -175,13 +177,14 @@ async function RiderQueue({ riderWhere, bookingFilter, sort, currentPage, riderH
         <th scope="col">Remaining after rewards</th><th scope="col">Action</th></tr></thead>
       <tbody>{visible.map(row => {
         const name = names.get(row.id) ?? "Rider";
-        const pending = pendingRiders.has(row.id);
+        const pendingKind = pendingRiders.get(row.id);
         return <tr key={row.id}><td data-label="Rider"><strong>{name}</strong></td>
-          <td data-label="Status"><RiderQueueStatus pending={pending} /></td>
+          <td data-label="Status"><RiderQueueStatus pending={!!pendingKind} /></td>
           <td data-label="Bookings">{row.count}</td>
           <td data-label="Remaining after rewards"><strong className="payment-amount">{paymentAmount(row.remaining)}</strong></td>
           <td data-label="Action"><div className="row-actions">
-            <PayRiderButton riderId={row.id} riderName={name} pending={pending} actionLabel="Review test payout" />
+            {pendingKind === "reward" ? <span className="muted small">Reward payout pending</span>
+              : <PayRiderButton riderId={row.id} riderName={name} pending={pendingKind === "online"} actionLabel="Review test payout" />}
             <Link className="text-link" href={riderHref(row.id)} aria-label={`View bookings for ${name}`}>View bookings</Link>
           </div></td>
         </tr>;
@@ -219,7 +222,8 @@ async function RiderBookings({ riderId, bookingFilter, currentPage, backHref, pa
     <div className="page-heading"><h2 id="rider-payment-bookings">{rider?.name ?? "Rider bookings"}</h2>
       {rider && total > 0 && <div className="row-actions">
         <RiderQueueStatus pending={pendingRiders.has(riderId)} />
-        <PayRiderButton riderId={riderId} riderName={rider.name} pending={pendingRiders.has(riderId)} actionLabel="Review test payout" />
+        {pendingRiders.get(riderId) === "reward" ? <span className="muted small">Reward payout pending</span>
+          : <PayRiderButton riderId={riderId} riderName={rider.name} pending={pendingRiders.get(riderId) === "online"} actionLabel="Review test payout" />}
       </div>}</div>
     {bookings.length ? <div className="card table-card"><table className="responsive-table payment-table">
       <thead><tr><th scope="col">Completed</th><th scope="col">Booking</th><th scope="col">Customer</th>

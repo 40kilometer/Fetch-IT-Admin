@@ -13,7 +13,7 @@ for (const [net, voucher, online, reward] of [
   ['73.11', '10.10', 6301, 1010],
   [null, '60', 0, 0],
 ]) {
-  test('net ' + net + ' with voucher ' + voucher + ' preserves one payout', () => {
+  test('net ' + net + ' with voucher ' + voucher + ' is fully allocated', () => {
     assert.deepEqual(api.onlineFunding(net, voucher), { onlineCents: online, rewardCents: reward });
     assert.equal(online + reward, Math.round(Number(net) * 100));
   });

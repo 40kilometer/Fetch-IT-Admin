@@ -17,7 +17,10 @@ export const GET = staffRoute("finance", async req => {
   const reference = req.nextUrl.searchParams.get("reference");
   try {
     if (reference !== null) return NextResponse.json(await readRiderPayoutStatus(db, riderId, text(reference, 100)));
-    return NextResponse.json(await reviewRiderPayout(db, riderId, rewardPayoutKind(req.nextUrl.searchParams.get("kind"))));
+    const booking = req.nextUrl.searchParams.get("booking");
+    return NextResponse.json(await reviewRiderPayout(
+      db, riderId, rewardPayoutKind(req.nextUrl.searchParams.get("kind")), booking === null ? undefined : text(booking, 100),
+    ));
   } catch (error) {
     throwPayoutError(error);
   }

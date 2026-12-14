@@ -10,6 +10,7 @@ type Review = {
   riderName: string; revision: string; reference: string; totalCents: number; hasMore: boolean; available: boolean;
   destination: Destination;
   method: PayoutMethod;
+  retryBlocked?: boolean;
   options: (Destination & { method: PayoutMethod; revision: string })[];
   current: Receipt | null;
   items: { id: string; reference: string; cents: number; onlineCents?: number; rewardCents?: number }[];
@@ -54,8 +55,8 @@ function refreshProvider(signal: AbortSignal) {
   });
 }
 
-export function PayRiderButton({ riderId, riderName, pending = false, kind = "online", actionLabel }: {
-  riderId: string; riderName: string; pending?: boolean; kind?: "online" | "reward"; actionLabel?: string;
+export function PayRiderButton({ riderId, riderName, bookingId, pending = false, kind = "online", actionLabel }: {
+  riderId: string; riderName: string; bookingId?: string; pending?: boolean; kind?: "online" | "reward"; actionLabel?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const saving = useRef(false);
@@ -78,7 +79,7 @@ export function PayRiderButton({ riderId, riderName, pending = false, kind = "on
   const checking = submitted || status?.status === "PROCESSING";
   const terminal = status?.status === "SUCCEEDED" || status?.status === "FAILED";
   const total = review ? paymentAmount(review.totalCents / 100) : "";
-  const trackingReference = open && checking && !terminal ? review?.reference : undefined;
+  const trackingReference = open && checking && !terminal && !review?.retryBlocked ? review?.reference : undefined;
   const providerId = status?.providerId;
   const action = pending ? "View payout" : actionLabel ?? (kind === "reward" ? "Test reward payout" : "Pay rider");
   const rewardCents = review?.items.reduce((sum, item) => sum + (item.rewardCents ?? 0), 0) ?? 0;
@@ -121,6 +122,7 @@ export function PayRiderButton({ riderId, riderName, pending = false, kind = "on
     setSelectedMethod("");
     try {
       const query = new URLSearchParams({ rider: riderId, kind });
+      if (bookingId) query.set("booking", bookingId);
       const response = await fetch(`${endpoint}?${query}`, { cache: "no-store" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not load the payout.");
@@ -170,7 +172,7 @@ export function PayRiderButton({ riderId, riderName, pending = false, kind = "on
         setOpen(false);
         if (status || submitted || needsReview) router.refresh();
       }}>
-      <h2 id={headingId}>Pay {review?.riderName ?? riderName}</h2>
+      <h2 id={headingId}>{kind === "reward" ? "Pay reward credit to" : "Pay"} {review?.riderName ?? riderName}</h2>
       <p className="muted small">Xendit Test Mode · No real money moves</p>
       {loading && <p role="status">Loading payout details…</p>}
       {review && <>
@@ -181,7 +183,7 @@ export function PayRiderButton({ riderId, riderName, pending = false, kind = "on
           </select>
         </label>}
         <dl className="rider-payout-destination">
-          <div><dt>Total payout</dt><dd>{total}</dd></div>
+          <div><dt>{kind === "reward" ? "Reward credit payout" : rewardCents > 0 ? "Total payout" : "Remaining earnings payout"}</dt><dd>{total}</dd></div>
           {kind === "online" && rewardCents > 0 && <>
             <div><dt>Remaining after rewards</dt><dd>{paymentAmount((review.totalCents - rewardCents) / 100)}</dd></div>
             <div><dt>Reward-funded share</dt><dd>{paymentAmount(rewardCents / 100)}</dd></div>
@@ -201,7 +203,8 @@ export function PayRiderButton({ riderId, riderName, pending = false, kind = "on
         {!review.available && <p className="muted small">A Xendit development key with Money Out access is needed to send this test payout.</p>}
       </>}
       {status?.status === "PROCESSING" && <p role="status"><span className="badge badge-amber">Pending</span>{" "}
-        {status.providerId ? "Updates automatically when Xendit confirms." : "Waiting for Xendit to acknowledge the payout."}</p>}
+        {review?.retryBlocked ? "Check the earlier combined payout in Xendit before sending another payout."
+          : status.providerId ? "Updates automatically when Xendit confirms." : "Waiting for Xendit to acknowledge the payout."}</p>}
       {status?.status === "SUCCEEDED" && <p role="status" className="success-message">Paid. Xendit confirmed this test payout.</p>}
       {status?.status === "FAILED" && <p className="error-message" role="alert">{status.failure}</p>}
       {status?.providerId && <p className="muted small rider-payout-reference">Xendit reference {status.providerId}</p>}
@@ -209,7 +212,7 @@ export function PayRiderButton({ riderId, riderName, pending = false, kind = "on
       <div className="row-actions">
         <button autoFocus type="button" className="btn" disabled={busy || loading} onClick={() => dialog.current?.close()}>{checking ? "Done" : "Cancel"}</button>
         {(needsReview || error && !review) && <button type="button" className="btn" disabled={busy || loading} onClick={() => void loadReview()}>Reload review</button>}
-        {review && !needsReview && !terminal && !status?.providerId && <button type="button" className="btn btn-primary" disabled={busy || !review.available || !method} onClick={() => void confirmPayout()}>
+        {review && !review.retryBlocked && !needsReview && !terminal && !status?.providerId && <button type="button" className="btn btn-primary" disabled={busy || !review.available || !method} onClick={() => void confirmPayout()}>
           {busy ? "Sending…" : checking ? "Retry test payout" : `Send ${total} test payout`}
         </button>}
       </div>

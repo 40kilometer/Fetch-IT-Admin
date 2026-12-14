@@ -24,7 +24,7 @@ export async function RiderRewardCredits({ search, riderId, sort, currentPage, p
   const total = credits.reduce((sum, booking) => sum + booking.cents, 0);
   return <section aria-label="Reward credits">
     {riderId && <Link className="back-link" href={backHref}>← Back to reward credits</Link>}
-    {rows.some(booking => booking.demoPayoutReference && !booking.demoPayoutAt) &&
+    {rows.some(booking => booking.pendingKind) &&
       <RefreshRiderPaymentViews checkProvider />}
     <dl className="payment-summary" aria-label="Reward credit totals">
       <div><dt>Bookings with credit</dt><dd>{credits.length.toLocaleString("en-PH")}</dd></div>
@@ -40,11 +40,12 @@ export async function RiderRewardCredits({ search, riderId, sort, currentPage, p
         <td data-label="Booking"><Link className="text-link" href={`/dashboard/bookings/${booking.id}`}>{booking.refCode}</Link></td>
         <td data-label="Reward">{booking.type === "RIDE" && booking.rewardStamps === 20 ? "Free standard ride" : "Discount voucher"}</td>
         <td data-label="Reward credit"><strong className="payment-amount">{paymentAmount(booking.cents / 100)}</strong></td>
-        <td data-label="Test payout">{booking.demoPayoutAt ? <span className="badge badge-green">Test payout confirmed</span>
-          : booking.eligibleForOnlineTestPayout ? <PayRiderButton riderId={booking.riderId} riderName={booking.riderName}
-            pending={Boolean(booking.demoPayoutReference)} actionLabel="Review online test payout" />
-          : booking.eligibleForTestPayout ? <PayRiderButton riderId={booking.riderId} riderName={booking.riderName}
-            kind="reward" pending={Boolean(booking.demoPayoutReference)} />
+        <td data-label="Test payout">{booking.rewardPaid ? <span className="badge badge-green">Test payout confirmed</span>
+          : booking.pendingKind === "online" ? "Online payout pending"
+          : booking.pendingKind === "reward" && !booking.pendingForBooking ? "Another reward payout is pending"
+          : booking.eligibleForOnlineTestPayout || booking.eligibleForTestPayout ? <PayRiderButton
+            riderId={booking.riderId} riderName={booking.riderName} bookingId={booking.id}
+            kind="reward" pending={booking.pendingKind === "reward"} />
           : "Unavailable for this booking"}</td>
       </tr>)}</tbody>
     </table></div> : <p className="card empty-state">No earned reward credits match this search.</p>}

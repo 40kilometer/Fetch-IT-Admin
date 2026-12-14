@@ -2,6 +2,7 @@ import { onlineFunding } from "./online-funding";
 import { Prisma } from "@prisma/client";
 import { calculateCashFeeTotals, type CashFeeBooking } from "./rider-cash-fee-calculation";
 import { isLocalPayoutPreview, onlineTestPaymentPrefixes } from "./xendit-test-payout";
+import { ONLINE_SHARE_PAID, REWARD_SHARE_PAID } from "./payout-shares";
 
 // Immutable seed IDs, never an email suffix or a client-supplied role.
 const batch = 'demo_activity_rider_qa_20261213_v1_';
@@ -45,6 +46,8 @@ export async function readRewardPayoutBookings(
     paymentMethod: string; demoRiderEarnings: Prisma.Decimal | null; refCode: string; riderId: string; riderName: string; customerId: string;
     demoPayoutAt: Date | null; demoPayoutReference: string | null; paymentReference: string | null;
     deliveredAt: Date | null; createdAt: Date;
+    onlineSharePaid: boolean; rewardSharePaid: boolean; pendingKind: "online" | "reward" | null;
+    pendingForBooking: boolean;
   };
   const nameFilter = search ? Prisma.sql`AND strpos(lower(u.name), lower(${search})) > 0` : Prisma.empty;
   const riderFilter = riderId ? Prisma.sql`AND b."riderId" = ${riderId}` : Prisma.empty;
@@ -53,8 +56,13 @@ export async function readRewardPayoutBookings(
     SELECT b.id, b."paymentMethod", b."demoRiderEarnings", b."refCode", b."riderId", u.name AS "riderName", b."customerId", b.type,
       b."totalFare", b."fareBreakdown", b."rewardDiscount", b."rewardStamps",
       b."customerPaidAmount", b."riderReceivedAmount", b."demoPayoutAt", b."demoPayoutReference", b."paymentReference",
-      b."deliveredAt", b."createdAt"
+      b."deliveredAt", b."createdAt",
+      EXISTS (SELECT 1 FROM "PaymentEvent" e WHERE e."bookingId" = b.id AND e.action = ${ONLINE_SHARE_PAID}) AS "onlineSharePaid",
+      EXISTS (SELECT 1 FROM "PaymentEvent" e WHERE e."bookingId" = b.id AND e.action = ${REWARD_SHARE_PAID}) AS "rewardSharePaid",
+      CASE WHEN p.reference IS NOT NULL THEN COALESCE(p.review->>'kind', 'online') END AS "pendingKind",
+      COALESCE(p.reference = b."demoPayoutReference", false) AS "pendingForBooking"
     FROM "Booking" b JOIN "User" u ON u.id = b."riderId"
+    LEFT JOIN "XenditTestPayout" p ON p."riderId" = b."riderId" AND p.status = 'PROCESSING'
     WHERE b.status = 'DELIVERED' AND b."paymentStatus" = 'PAID'
       AND b.currency = 'PHP' AND b."rewardDiscount" > 0 AND u.role = 'RIDER'
       AND ((b."paymentMethod" <> 'CASH' AND b."demoRiderEarnings" > 0)
@@ -72,5 +80,6 @@ export async function readRewardPayoutBookings(
       (testRiders.has(booking.riderId) || isQaRider(booking.riderId)),
     eligibleForOnlineTestPayout: booking.paymentMethod !== "CASH" && (localPreview ||
       onlineTestPaymentPrefixes.some(prefix => booking.paymentReference?.startsWith(prefix))),
+    rewardPaid: Boolean(booking.demoPayoutAt) || booking.rewardSharePaid,
   })).filter(booking => booking.cents > 0);
 }
