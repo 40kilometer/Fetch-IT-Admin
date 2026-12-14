@@ -72,6 +72,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
           currentPage={currentPage} riderHref={riderHref} pageHref={queuePageHref} />
     )}
     {showFees && <RefreshRiderPaymentViews />}
+    {view === "to-pay" && !riderId && <RiderRewardCredits search={q} allCreditsHref={href("reward-credits")} />}
     {view === "to-pay" && <PayoutActivity riderId={riderId} search={q} />}
   </div>;
 }

@@ -13,13 +13,23 @@ function isQaRider(id: string) {
   return qaRiders.includes(id);
 }
 
+// Team test accounts use normal dispatch. Payout eligibility still checks exact account IDs.
+const teamBatch = "demo_activity_team_20261214_v1_";
+const phoneBatch = "demo_activity_phone_qa_20261214_v1_";
 const testCustomers = new Set([
   "demo_activity_rider_qa_20261210_v1_reward",
   "demo_activity_rider_qa_20261213_v1_reward2",
   "demo_activity_phone_qa_20261213_v1_reward3",
+  phoneBatch + "reward4",
+  teamBatch + "reward5",
+  teamBatch + "reward6",
+  ...Array.from({ length: 11 }, (_, index) => teamBatch + `team${index + 1}`),
 ]);
-const phoneRiders = new Set(["car31", "car32", "moto31", "moto32", "tri31", "tri32"]
-  .map(code => `demo_activity_phone_qa_20261213_v1_${code}`));
+const testRiders = new Set([
+  ...["car31", "car32", "moto31", "moto32", "tri31", "tri32", "cover1"].map(code => `demo_activity_phone_qa_20261213_v1_${code}`),
+  ...["car41", "car42", "moto41", "moto42", "tri41", "tri42", "cover2", "low41", "low42"].map(code => phoneBatch + code),
+  ...["car51", "car52", "moto51", "moto52", "tri51", "tri52", "cover3", "low51", "low52"].map(code => teamBatch + code),
+]);
 
 export function rewardPayoutKind(value: unknown): "online" | "reward" {
   return value === "reward" ? "reward" : "online";
@@ -52,6 +62,6 @@ export async function readRewardPayoutBookings(
     ...booking,
     cents: calculateCashFeeTotals([booking]).rewardCreditCents,
     eligibleForTestPayout: testCustomers.has(booking.customerId) &&
-      (phoneRiders.has(booking.riderId) || isQaRider(booking.riderId)),
+      (testRiders.has(booking.riderId) || isQaRider(booking.riderId)),
   })).filter(booking => booking.cents > 0);
 }
